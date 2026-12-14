@@ -1,14 +1,23 @@
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicI64, Ordering};
 use tempfile::TempDir;
 use vinilo_core::repo::{ViniloError, abrir};
 
+/// Reloj de prueba: cada llamada devuelve una fecha un segundo mayor.
+static RELOJ: AtomicI64 = AtomicI64::new(1_767_225_600); // 2026-01-01T00:00:00Z
+
+fn fecha_siguiente() -> String {
+    format!("{} +0000", RELOJ.fetch_add(1, Ordering::SeqCst))
+}
+
 fn git(dir: &Path, args: &[&str]) {
+    let fecha = fecha_siguiente();
     let s = Command::new("git")
         .args(args)
         .current_dir(dir)
-        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
-        .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+        .env("GIT_AUTHOR_DATE", &fecha)
+        .env("GIT_COMMITTER_DATE", &fecha)
         .status()
         .expect("git no disponible");
     assert!(s.success(), "git {:?} falló", args);
@@ -37,6 +46,7 @@ fn lista_surcos_en_orden() {
     let s = disco.surcos(0, 10).unwrap();
     let r: Vec<_> = s.iter().map(|x| x.resumen.as_str()).collect();
     assert_eq!(r, ["tres", "dos", "uno"]);
+    assert!(s[0].fecha > s[1].fecha && s[1].fecha > s[2].fecha, "fechas estrictamente decrecientes");
     assert_eq!(s[0].padres, vec![s[1].id.clone()]);
     assert!(s[2].padres.is_empty());
     assert_eq!(s[0].autor, "Sebas");
