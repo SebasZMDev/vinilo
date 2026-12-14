@@ -12,9 +12,11 @@ pub enum ViniloError {
     NoEsRepo(PathBuf),
     #[error("Error de Git: {0}")]
     Git(String),
+    #[error("La pista \"{0}\" no existe en este repositorio")]
+    PistaNoExiste(String),
 }
 
-fn git_err(e: impl std::fmt::Display) -> ViniloError {
+pub(crate) fn git_err(e: impl std::fmt::Display) -> ViniloError {
     ViniloError::Git(e.to_string())
 }
 
@@ -37,7 +39,7 @@ pub struct Pista {
 }
 
 pub struct Disco {
-    repo: gix::Repository,
+    pub(crate) repo: gix::Repository,
 }
 
 /// Abre el repositorio en `ruta` (sin buscar en carpetas superiores).
@@ -96,19 +98,24 @@ impl Disco {
         let mut out = Vec::new();
         for info in walk.skip(desde).take(cantidad) {
             let info = info.map_err(git_err)?;
-            let commit = info.object().map_err(git_err)?;
-            let autor = commit.author().map_err(git_err)?;
-            let mensaje = commit.message_raw_sloppy();
-            let resumen = mensaje.lines().next().unwrap_or_default().to_str_lossy().trim().to_string();
-            out.push(Surco {
-                id: info.id.to_string(),
-                padres: info.parent_ids().map(|p| p.to_string()).collect(),
-                autor: autor.name.to_str_lossy().into_owned(),
-                email: autor.email.to_str_lossy().into_owned(),
-                fecha: autor.seconds(),
-                resumen,
-            });
+            out.push(surco_de(&info)?);
         }
         Ok(out)
     }
+}
+
+/// Convierte un paso del recorrido en un `Surco`.
+pub(crate) fn surco_de(info: &gix::revision::walk::Info<'_>) -> Result<Surco, ViniloError> {
+    let commit = info.object().map_err(git_err)?;
+    let autor = commit.author().map_err(git_err)?;
+    let mensaje = commit.message_raw_sloppy();
+    let resumen = mensaje.lines().next().unwrap_or_default().to_str_lossy().trim().to_string();
+    Ok(Surco {
+        id: info.id.to_string(),
+        padres: info.parent_ids().map(|p| p.to_string()).collect(),
+        autor: autor.name.to_str_lossy().into_owned(),
+        email: autor.email.to_str_lossy().into_owned(),
+        fecha: autor.seconds(),
+        resumen,
+    })
 }
