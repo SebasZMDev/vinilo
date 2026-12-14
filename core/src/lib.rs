@@ -1,3 +1,4 @@
+pub mod graph;
 pub mod repo;
 
 /// Versión del núcleo de Vinilo.
