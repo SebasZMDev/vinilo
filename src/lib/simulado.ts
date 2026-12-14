@@ -1,0 +1,150 @@
+// SOLO PARA VER LA UI SIN TAURI (npm run dev en el navegador): datos inventados.
+// api.ts lo carga únicamente cuando no existe `window.__TAURI_INTERNALS__`.
+import type { DetalleSurco, Fila, Filtro, Pista, RespuestaSurcos, ResultadoFetch, Surco } from './api';
+
+// PRNG determinista (mulberry32).
+function rng(seed: number) {
+	return () => {
+		seed = (seed + 0x6d2b79f5) | 0;
+		let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/** Réplica simple del layout de vinilo-core (graph.rs) para la demo. */
+export function disponer(surcos: Surco[]): Fila[] {
+	const fuera = surcos.length;
+	const idx = new Map(surcos.map((s, i) => [s.id, i]));
+	const carriles: (string | null)[] = [];
+	const libre = () => {
+		const i = carriles.indexOf(null);
+		if (i >= 0) return i;
+		carriles.push(null);
+		return carriles.length - 1;
+	};
+	return surcos.map((s, i) => {
+		let carril = carriles.indexOf(s.id);
+		if (carril < 0) carril = libre();
+		const activos = carriles.flatMap((e, c) => (c !== carril && e !== null && e !== s.id ? [c] : []));
+		carriles.forEach((e, c) => {
+			if (c !== carril && e === s.id) carriles[c] = null;
+		});
+		carriles[carril] = null;
+		const conexiones = s.padres.map((p, n) => {
+			let h = carriles.indexOf(p);
+			if (h < 0) {
+				h = n === 0 ? carril : libre();
+				carriles[h] = p;
+			}
+			return { desde_carril: carril, hacia_carril: h, hacia_fila: idx.get(p) ?? fuera };
+		});
+		return { surco_idx: i, carril, conexiones, carriles_activos: activos };
+	});
+}
+
+/** Genera historia del más nuevo al más viejo con ramas y mezclas. */
+export function generar(n: number): Surco[] {
+	const r = rng(42);
+	const autores = ['Ana Quispe', 'Luis Ramos', 'Sofía Díaz', 'Mateo 🎸', ''];
+	const ahora = Math.floor(Date.now() / 1000);
+	// Se construye del viejo al nuevo y se invierte.
+	const orden: Surco[] = [];
+	const puntas: string[] = []; // puntas de ramas abiertas
+	for (let i = 0; i < n; i++) {
+		const id = `s${i.toString(16).padStart(6, '0')}`;
+		const padres: string[] = [];
+		if (puntas.length) {
+			const k = Math.floor(r() * puntas.length);
+			padres.push(puntas[k]);
+			const x = r();
+			if (x < 0.1 && puntas.length > 1) {
+				// mezcla: segundo padre distinto, cierra esa rama
+				const j = (k + 1 + Math.floor(r() * (puntas.length - 1))) % puntas.length;
+				padres.push(puntas[j]);
+				puntas.splice(j, 1);
+				puntas[puntas.indexOf(padres[0])] = id;
+			} else if (x < 0.22 && puntas.length < 6) {
+				puntas.push(id); // abre rama nueva desde el mismo padre
+			} else {
+				puntas[k] = id;
+			}
+		} else {
+			puntas.push(id);
+		}
+		orden.push({
+			id,
+			padres,
+			autor: autores[Math.floor(r() * autores.length)],
+			email: 'demo@example.com',
+			fecha: ahora - (n - i) * 5400 - Math.floor(r() * 3000),
+			resumen: `Surco ${i}: ajuste de ${['grafo', 'filtros', 'detalle', 'tema', 'núcleo'][i % 5]}`
+		});
+	}
+	const nuevos = orden.reverse();
+	return nuevos;
+}
+
+const TANDA = 500;
+const REPOS: Record<string, { surcos: Surco[] }> = {
+	'C:/Simulado/jazz': { surcos: generar(1800) },
+	'C:/Simulado/chico': { surcos: generar(40) },
+	'C:/Simulado/vacio': { surcos: [] }
+};
+let actual = '';
+
+const norm = (r: string) => r.replace(/\\/g, '/').replace(/\/+$/, '');
+const nombreVisible = (a: string) => (a.trim() === '' ? 'Desconocido' : a);
+const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+
+export async function simular(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
+	await espera();
+	switch (cmd) {
+		case 'abrir_repo': {
+			const r = norm(args.ruta as string);
+			if (!REPOS[r]) throw new Error(`«${r}» no es un repositorio de Git.`);
+			actual = r;
+			return null;
+		}
+		case 'buscar_repos':
+			return ['C:/Simulado/jazz', 'C:/Simulado/chico', 'C:/Simulado/vacio'];
+		case 'listar_autores':
+			return [...new Set(REPOS[actual].surcos.map((s) => nombreVisible(s.autor)))].sort();
+		case 'listar_pistas':
+			return REPOS[actual].surcos.length === 0
+				? []
+				: ([
+						{ nombre: 'main', punta: REPOS[actual].surcos[0].id, remota: false, actual: true },
+						{ nombre: 'feature/grafo', punta: REPOS[actual].surcos[3]?.id ?? '', remota: false, actual: false },
+						{ nombre: 'origin/main', punta: REPOS[actual].surcos[0].id, remota: true, actual: false }
+					] satisfies Pista[]);
+		case 'cargar_surcos': {
+			const desde = args.desde as number;
+			const f = args.filtro as Filtro;
+			let todos = REPOS[actual].surcos;
+			if (f.autor) todos = todos.filter((s) => nombreVisible(s.autor) === f.autor);
+			const surcos = todos.slice(0, desde + TANDA);
+			return { surcos, filas: disponer(surcos) } satisfies RespuestaSurcos;
+		}
+		case 'detalle_surco': {
+			const id = args.id as string;
+			return {
+				id,
+				mensaje: 'Ajuste de grafo\n\nCuerpo del mensaje de ejemplo (simulado).',
+				archivos: [
+					{ ruta: 'src/lib/grafo.ts', estado: 'M', diff: '@@ -1,3 +1,4 @@\n import a from "a";\n-const x = 1;\n+const x = 2;\n+const y = 3;\n' },
+					{ ruta: 'README.md', estado: 'A', diff: '@@ -0,0 +1,2 @@\n+# Simulado\n+Texto largo '.concat('para probar el scroll '.repeat(30), '\n') },
+					{ ruta: 'viejo.txt', estado: 'D', diff: '@@ -1 +0,0 @@\n-adiós\n' }
+				]
+			} satisfies DetalleSurco;
+		}
+		case 'traer_lo_nuevo':
+			return (args.rutas as string[]).map((ruta, i) => ({
+				ruta,
+				ok: i % 2 === 0,
+				mensaje: i % 2 === 0 ? 'Al día' : 'Este repositorio no tiene remoto configurado.'
+			})) satisfies ResultadoFetch[];
+		default:
+			throw new Error(`Comando simulado desconocido: ${cmd}`);
+	}
+}

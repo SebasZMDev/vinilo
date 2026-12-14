@@ -1,36 +1,442 @@
-<main>
-  <h1>Vinilo</h1>
-  <p class="sub">visor de discos Git</p>
-  <hr />
-</main>
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import GrafoDisco from '$lib/GrafoDisco.svelte';
+	import PanelRepos from '$lib/PanelRepos.svelte';
+	import Filtros from '$lib/Filtros.svelte';
+	import DetalleSurco from '$lib/DetalleSurco.svelte';
+	import {
+		abrirRepo,
+		buscarRepos,
+		cargarSurcos,
+		detalleSurco,
+		elegirCarpeta,
+		enTauri,
+		listarAutores,
+		listarPistas,
+		mensajeDeError,
+		traerLoNuevo,
+		type DetalleSurco as Detalle,
+		type Fila,
+		type Pista,
+		type ResultadoFetch,
+		type Surco
+	} from '$lib/api';
+	import { agregarRepo, cargarLista, guardarLista, normalizar, quitarRepo } from '$lib/repos';
+
+	let repos = $state<string[]>([]);
+	let activo = $state<string | null>(null);
+	let autores = $state<string[]>([]);
+	let pistas = $state<Pista[]>([]);
+	let autor = $state<string | null>(null);
+	let pista = $state<string | null>(null);
+
+	let surcos = $state<Surco[]>([]);
+	let filas = $state<Fila[]>([]);
+	let cargando = $state(false);
+	let cargado = $state(false); // ya llegó la primera tanda del repo/filtro actual
+	/** Cambia en cada reinicio de lista: reinicia el scroll del grafo. */
+	let claveGrafo = $state(0);
+
+	let seleccionado = $state<string | null>(null);
+	let detalle = $state<Detalle | null>(null);
+	let cargandoDetalle = $state(false);
+
+	let trayendo = $state(false);
+	let resultados = $state<Record<string, ResultadoFetch>>({});
+
+	interface Aviso {
+		id: number;
+		texto: string;
+	}
+	let avisos = $state<Aviso[]>([]);
+	let siguienteAviso = 1;
+
+	// Contadores para descartar respuestas de peticiones viejas.
+	let epoca = 0;
+	let epocaDetalle = 0;
+
+	const claveRuta = (r: string) => normalizar(r).toLowerCase();
+	const surcoSeleccionado = $derived(surcos.find((s) => s.id === seleccionado) ?? null);
+
+	function avisar(texto: string) {
+		avisos = [...avisos.slice(-2), { id: siguienteAviso++, texto }];
+	}
+	function descartar(id: number) {
+		avisos = avisos.filter((a) => a.id !== id);
+	}
+	const fallo = (contexto: string, e: unknown) => avisar(`${contexto}: ${mensajeDeError(e)}`);
+
+	onMount(() => {
+		repos = cargarLista();
+	});
+
+	function reiniciarLista() {
+		epoca++;
+		surcos = [];
+		filas = [];
+		cargado = false;
+		cargando = false;
+		seleccionado = null;
+		detalle = null;
+		cargandoDetalle = false;
+		claveGrafo++;
+	}
+
+	async function primeraTanda() {
+		const mia = epoca;
+		cargando = true;
+		try {
+			const r = await cargarSurcos(0, { autor, pista });
+			if (mia !== epoca) return;
+			surcos = r.surcos;
+			filas = r.filas;
+			cargado = true;
+		} catch (e) {
+			if (mia === epoca) {
+				cargado = true;
+				fallo('No pude leer el disco', e);
+			}
+		} finally {
+			if (mia === epoca) cargando = false;
+		}
+	}
+
+	/** El backend devuelve lo acumulado 0..desde+tanda con un solo layout: se reemplaza, no se concatena. */
+	async function pedirMas() {
+		if (cargando || !cargado || activo === null) return;
+		const mia = epoca;
+		cargando = true;
+		try {
+			const r = await cargarSurcos(surcos.length, { autor, pista });
+			if (mia !== epoca) return;
+			surcos = r.surcos;
+			filas = r.filas;
+		} catch (e) {
+			if (mia === epoca) fallo('No pude traer más surcos', e);
+		} finally {
+			if (mia === epoca) cargando = false;
+		}
+	}
+
+	async function cargarMetadatos(mia: number) {
+		const [a, p] = await Promise.all([listarAutores(), listarPistas()]);
+		if (mia !== epoca) return;
+		autores = a;
+		pistas = p;
+	}
+
+	async function elegirRepo(ruta: string) {
+		reiniciarLista();
+		const mia = epoca;
+		autor = null;
+		pista = null;
+		autores = [];
+		pistas = [];
+		activo = ruta;
+		try {
+			await abrirRepo(ruta);
+			if (mia !== epoca) return;
+			await cargarMetadatos(mia);
+		} catch (e) {
+			if (mia !== epoca) return;
+			activo = null;
+			cargado = false;
+			fallo(`No pude abrir «${ruta}»`, e);
+			return;
+		}
+		await primeraTanda();
+	}
+
+	function cambiarFiltro(nuevoAutor: string | null, nuevaPista: string | null) {
+		if (activo === null) return;
+		autor = nuevoAutor;
+		pista = nuevaPista;
+		reiniciarLista();
+		void primeraTanda();
+	}
+
+	async function seleccionar(id: string) {
+		seleccionado = id;
+		detalle = null;
+		cargandoDetalle = true;
+		const mia = ++epocaDetalle;
+		const miaLista = epoca;
+		try {
+			const d = await detalleSurco(id);
+			if (mia === epocaDetalle && miaLista === epoca) detalle = d;
+		} catch (e) {
+			if (mia === epocaDetalle) fallo('No pude leer el surco', e);
+		} finally {
+			if (mia === epocaDetalle) cargandoDetalle = false;
+		}
+	}
+
+	async function agregar() {
+		try {
+			const carpeta = await elegirCarpeta();
+			if (!carpeta) return;
+			const hallados = await buscarRepos(carpeta);
+			if (hallados.length === 0) {
+				avisar(`No encontré repositorios de Git en «${carpeta}» (busco hasta 2 niveles).`);
+				return;
+			}
+			let lista = repos;
+			for (const r of hallados) lista = agregarRepo(lista, r);
+			const nuevos = lista.length - repos.length;
+			repos = lista;
+			guardarLista(repos);
+			if (nuevos === 0) avisar('Esos discos ya estaban en la lista.');
+			else if (activo === null) void elegirRepo(hallados[0]);
+		} catch (e) {
+			fallo('No pude agregar la carpeta', e);
+		}
+	}
+
+	function quitar(ruta: string) {
+		repos = quitarRepo(repos, ruta); // solo de la lista; el disco duro no se toca
+		guardarLista(repos);
+		if (activo !== null && claveRuta(activo) === claveRuta(ruta)) {
+			reiniciarLista();
+			activo = null;
+			autores = [];
+			pistas = [];
+		}
+	}
+
+	async function traer() {
+		if (trayendo || repos.length === 0) return;
+		trayendo = true;
+		try {
+			const res = await traerLoNuevo(repos);
+			const mapa: Record<string, ResultadoFetch> = {};
+			for (const r of res) mapa[claveRuta(r.ruta)] = r;
+			resultados = mapa;
+			const malos = res.filter((r) => !r.ok).length;
+			if (malos > 0) avisar(`${malos} de ${res.length} discos no pudieron traer lo nuevo.`);
+			if (activo !== null && mapa[claveRuta(activo)]?.ok) {
+				// refresca el disco abierto conservando el filtro
+				reiniciarLista();
+				const mia = epoca;
+				try {
+					await cargarMetadatos(mia);
+				} catch (e) {
+					fallo('No pude refrescar las pistas', e);
+				}
+				await primeraTanda();
+			}
+		} catch (e) {
+			fallo('No pude traer lo nuevo', e);
+		} finally {
+			trayendo = false;
+		}
+	}
+
+	const hayFiltro = $derived(autor !== null || pista !== null);
+</script>
+
+<div class="app">
+	<header>
+		<div class="marca">
+			<h1>Vinilo</h1>
+			<span class="sub">visor de discos Git</span>
+		</div>
+		<Filtros
+			{autores}
+			{pistas}
+			{autor}
+			{pista}
+			deshabilitado={activo === null}
+			cambiarAutor={(a) => cambiarFiltro(a, pista)}
+			cambiarPista={(p) => cambiarFiltro(autor, p)}
+		/>
+		<button class="mezclar" disabled title="Mezclar pistas llegará en una versión futura">
+			Mezclar · próximamente
+		</button>
+	</header>
+
+	{#if avisos.length > 0}
+		<div class="avisos" role="alert">
+			{#each avisos as a (a.id)}
+				<div class="aviso">
+					<span>{a.texto}</span>
+					<button onclick={() => descartar(a.id)} aria-label="Descartar aviso">×</button>
+				</div>
+			{/each}
+		</div>
+	{/if}
+
+	<div class="cuerpo">
+		<PanelRepos
+			{repos}
+			{activo}
+			{resultados}
+			{trayendo}
+			elegir={elegirRepo}
+			{agregar}
+			{quitar}
+			traer={traer}
+		/>
+
+		<main>
+			<section class="disco">
+				{#if activo === null}
+					<div class="centro">
+						<p class="titulo">Ningún disco en el plato</p>
+						<p>Agrega una carpeta con repositorios y elige uno de la lista.</p>
+					</div>
+				{:else if cargado && surcos.length === 0}
+					<div class="centro">
+						<p class="titulo">{hayFiltro ? 'Ningún surco coincide' : 'Disco vacío'}</p>
+						<p>
+							{hayFiltro
+								? 'Prueba con otra persona u otra pista.'
+								: 'Este repositorio todavía no tiene surcos (commits).'}
+						</p>
+					</div>
+				{:else}
+					{#key claveGrafo}
+						<GrafoDisco {surcos} {filas} {seleccionado} {cargando} {seleccionar} {pedirMas} />
+					{/key}
+					{#if !cargado}
+						<div class="cargando">Poniendo la aguja…</div>
+					{/if}
+				{/if}
+			</section>
+			<section class="detalle">
+				<DetalleSurco surco={surcoSeleccionado} {detalle} cargando={cargandoDetalle} />
+			</section>
+		</main>
+	</div>
+
+	{#if !enTauri()}
+		<footer>Modo simulado: datos de ejemplo (sin Tauri).</footer>
+	{/if}
+</div>
 
 <style>
-  main {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    background: var(--carbon);
-  }
-  h1 {
-    font-family: var(--fuente-titulo);
-    font-weight: 600;
-    font-size: 64px;
-    letter-spacing: -0.01em;
-    color: var(--crema);
-    margin: 0;
-  }
-  .sub {
-    font-family: var(--fuente-mono);
-    font-size: 12px;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    color: var(--cian);
-  }
-  hr {
-    width: 120px;
-    border: 0;
-    border-top: 1px solid var(--laton);
-  }
+	.app {
+		height: 100vh;
+		display: flex;
+		flex-direction: column;
+		background: var(--carbon);
+		color: var(--crema);
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: 24px;
+		padding: 10px 16px;
+		border-bottom: 1px solid var(--laton);
+		background: var(--vinilo);
+	}
+	.marca {
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+		margin-right: auto;
+	}
+	h1 {
+		margin: 0;
+		font-family: var(--fuente-titulo);
+		font-weight: 600;
+		font-size: 28px;
+		letter-spacing: -0.01em;
+	}
+	.sub {
+		font-family: var(--fuente-mono);
+		font-size: 11px;
+		letter-spacing: 0.2em;
+		text-transform: uppercase;
+		color: var(--cian);
+	}
+	.mezclar {
+		background: none;
+		border: 1px dashed var(--surco);
+		color: var(--humo);
+		border-radius: 6px;
+		padding: 5px 10px;
+		font-size: 12px;
+		cursor: not-allowed;
+	}
+	.avisos {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.aviso {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 12px;
+		padding: 8px 16px;
+		background: rgba(181, 72, 63, 0.18);
+		border-bottom: 1px solid var(--burdeos);
+		font-size: 13px;
+		overflow-wrap: anywhere;
+	}
+	.aviso button {
+		background: none;
+		border: 0;
+		color: var(--crema);
+		font-size: 18px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.cuerpo {
+		flex: 1;
+		min-height: 0;
+		display: grid;
+		grid-template-columns: 250px 1fr;
+	}
+	main {
+		display: grid;
+		grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+		min-width: 0;
+		min-height: 0;
+	}
+	.disco {
+		position: relative;
+		min-height: 0;
+		border-bottom: 1px solid var(--surco);
+	}
+	.detalle {
+		min-height: 0;
+	}
+	.centro {
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		color: var(--humo);
+		font-size: 14px;
+	}
+	.centro p {
+		margin: 4px 0;
+	}
+	.titulo {
+		font-family: var(--fuente-titulo);
+		font-size: 28px;
+		color: var(--crema);
+	}
+	.cargando {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgba(11, 11, 12, 0.7);
+		font-family: var(--fuente-mono);
+		font-size: 12px;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--cian);
+	}
+	footer {
+		padding: 3px 16px;
+		font-family: var(--fuente-mono);
+		font-size: 11px;
+		color: var(--humo);
+		border-top: 1px solid var(--surco);
+	}
 </style>

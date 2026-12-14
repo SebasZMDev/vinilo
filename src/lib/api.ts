@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { open } from '@tauri-apps/plugin-dialog';
 
 // Tipos espejo de vinilo-core (nombres de campo tal como los serializa serde).
 
@@ -62,10 +63,35 @@ export interface RespuestaSurcos {
 	filas: Fila[];
 }
 
-export const abrirRepo = (ruta: string) => invoke<void>('abrir_repo', { ruta });
-export const listarPistas = () => invoke<Pista[]>('listar_pistas');
-export const listarAutores = () => invoke<string[]>('listar_autores');
+/** true cuando corre dentro de Tauri; si no (p. ej. `npm run dev` en el navegador) se usan datos simulados. */
+export const enTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+async function llamar<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+	if (enTauri()) return invoke<T>(cmd, args);
+	const { simular } = await import('./simulado');
+	return (await simular(cmd, args)) as T;
+}
+
+export const abrirRepo = (ruta: string) => llamar<void>('abrir_repo', { ruta });
+export const buscarRepos = (ruta: string) => llamar<string[]>('buscar_repos', { ruta });
+export const listarPistas = () => llamar<Pista[]>('listar_pistas');
+export const listarAutores = () => llamar<string[]>('listar_autores');
+/** Devuelve los surcos acumulados 0..desde+tanda con su layout completo (ver commands.rs). */
 export const cargarSurcos = (desde: number, filtro: Filtro) =>
-	invoke<RespuestaSurcos>('cargar_surcos', { desde, filtro });
-export const detalleSurco = (id: string) => invoke<DetalleSurco>('detalle_surco', { id });
-export const traerLoNuevo = (rutas: string[]) => invoke<ResultadoFetch[]>('traer_lo_nuevo', { rutas });
+	llamar<RespuestaSurcos>('cargar_surcos', { desde, filtro });
+export const detalleSurco = (id: string) => llamar<DetalleSurco>('detalle_surco', { id });
+export const traerLoNuevo = (rutas: string[]) => llamar<ResultadoFetch[]>('traer_lo_nuevo', { rutas });
+
+/** Diálogo para elegir una carpeta; `null` si se cancela. */
+export async function elegirCarpeta(): Promise<string | null> {
+	if (!enTauri()) return 'C:/Simulado';
+	const r = await open({ directory: true, multiple: false, title: 'Elige una carpeta con repositorios' });
+	return typeof r === 'string' ? r : null;
+}
+
+/** Texto legible de cualquier error que llegue de un comando. */
+export function mensajeDeError(e: unknown): string {
+	if (typeof e === 'string') return e;
+	if (e instanceof Error) return e.message;
+	return 'Algo salió mal y no hay más detalle.';
+}
