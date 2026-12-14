@@ -11,6 +11,9 @@ pub struct Fila {
     pub surco_idx: usize,
     pub carril: u16,
     pub conexiones: Vec<Conexion>,
+    /// Otros carriles (distintos de `carril`) con una línea vertical que cruza
+    /// esta fila. Ordenado y sin duplicados.
+    pub carriles_activos: Vec<u16>,
 }
 
 /// Línea desde el surco de esta fila (en `desde_carril`) hacia un padre.
@@ -51,6 +54,13 @@ pub fn disponer(surcos: &[Surco]) -> Vec<Fila> {
             Some(c) => c,
             None => carril_libre(&mut carriles),
         };
+        // Carriles ajenos que siguen esperando a otro surco: cruzan esta fila.
+        let carriles_activos: Vec<u16> = carriles
+            .iter()
+            .enumerate()
+            .filter(|(c, e)| *c != carril && e.is_some() && **e != Some(id))
+            .map(|(c, _)| c as u16)
+            .collect();
         // Otros carriles que esperaban este surco convergen aquí y se cierran.
         for (c, esperado) in carriles.iter_mut().enumerate() {
             if c != carril && *esperado == Some(id) {
@@ -78,7 +88,7 @@ pub fn disponer(surcos: &[Surco]) -> Vec<Fila> {
                 hacia_fila,
             });
         }
-        filas.push(Fila { surco_idx: i, carril: carril as u16, conexiones });
+        filas.push(Fila { surco_idx: i, carril: carril as u16, conexiones, carriles_activos });
     }
     filas
 }

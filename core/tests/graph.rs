@@ -81,3 +81,25 @@ fn es_determinista() {
     let l = [s("m", &["a", "b"]), s("a", &["r"]), s("b", &["r"]), s("r", &[])];
     assert_eq!(disponer(&l), disponer(&l));
 }
+
+#[test]
+fn rama_paralela_cruza_filas_intermedias() {
+    let f = disponer(&[s("m", &["a", "b"]), s("a", &["r"]), s("b", &["r"]), s("r", &[])]);
+    assert!(f[0].carriles_activos.is_empty());
+    assert_eq!(f[1].carriles_activos, vec![1]); // el carril 1 espera a "b"
+    assert_eq!(f[2].carriles_activos, vec![0]); // el carril 0 espera a "r"
+}
+
+#[test]
+fn carril_cerrado_deja_de_aparecer() {
+    let f = disponer(&[s("m", &["a", "b"]), s("a", &["r"]), s("b", &["r"]), s("r", &[])]);
+    // En "r" el otro carril converge y se cierra: no cruza de largo.
+    assert!(f[3].carriles_activos.is_empty());
+}
+
+#[test]
+fn padre_fuera_de_tanda_mantiene_carril_vivo() {
+    let f = disponer(&[s("m", &["a", "fuera"]), s("a", &["b"]), s("b", &[])]);
+    assert_eq!(f[1].carriles_activos, vec![1]);
+    assert_eq!(f[2].carriles_activos, vec![1]);
+}
