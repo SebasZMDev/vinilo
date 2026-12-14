@@ -14,6 +14,8 @@ pub enum ViniloError {
     Git(String),
     #[error("La pista \"{0}\" no existe en este repositorio")]
     PistaNoExiste(String),
+    #[error("El surco \"{0}\" no existe en este repositorio")]
+    SurcoNoExiste(String),
 }
 
 pub(crate) fn git_err(e: impl std::fmt::Display) -> ViniloError {
