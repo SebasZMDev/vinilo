@@ -7,6 +7,7 @@ pub fn run() {
         .manage(commands::Estado::default())
         .invoke_handler(tauri::generate_handler![
             commands::abrir_repo,
+            commands::buscar_repos,
             commands::listar_pistas,
             commands::listar_autores,
             commands::cargar_surcos,

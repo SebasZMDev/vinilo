@@ -55,13 +55,59 @@ pub fn listar_autores_en(estado: &Estado) -> Result<Vec<String>, String> {
 
 pub fn cargar_surcos_en(estado: &Estado, desde: usize, filtro: Filtro) -> Result<RespuestaSurcos, String> {
     let disco = disco_abierto(estado)?;
-    let surcos = disco.surcos_filtrados(&filtro, desde, TANDA).map_err(|e| e.to_string())?;
+    // El layout (carriles, conexiones) depende de todo lo que hay arriba, así
+    // que se calcula sobre lo ACUMULADO 0..desde+TANDA y se devuelve entero.
+    // La UI reemplaza su lista con esto en vez de concatenar tandas sueltas.
+    let surcos = disco
+        .surcos_filtrados(&filtro, 0, desde.saturating_add(TANDA))
+        .map_err(|e| e.to_string())?;
     let filas = disponer(&surcos);
     Ok(RespuestaSurcos { surcos, filas })
 }
 
 pub fn detalle_surco_en(estado: &Estado, id: &str) -> Result<DetalleSurco, String> {
     disco_abierto(estado)?.detalle(id).map_err(|e| e.to_string())
+}
+
+const NIVELES_BUSQUEDA: usize = 2;
+
+/// Carpetas con `.git` dentro de `ruta` (o `ruta` misma), hasta 2 niveles.
+/// No sigue enlaces simbólicos ni entra en repos ya encontrados. Solo lee.
+pub fn buscar_repos_en(ruta: &str) -> Result<Vec<String>, String> {
+    let raiz = Path::new(ruta);
+    if !raiz.is_dir() {
+        return Err(format!("No pude leer la carpeta «{ruta}»"));
+    }
+    let mut hallados = Vec::new();
+    if raiz.join(".git").exists() {
+        hallados.push(raiz.to_string_lossy().into_owned());
+    } else {
+        buscar_en(raiz, NIVELES_BUSQUEDA, &mut hallados);
+    }
+    hallados.sort();
+    Ok(hallados)
+}
+
+fn buscar_en(dir: &Path, niveles: usize, hallados: &mut Vec<String>) {
+    let Ok(entradas) = std::fs::read_dir(dir) else { return };
+    for e in entradas.flatten() {
+        // `file_type` de DirEntry NO sigue symlinks: un enlace no cuenta como carpeta.
+        let Ok(t) = e.file_type() else { continue };
+        if !t.is_dir() {
+            continue;
+        }
+        let p = e.path();
+        if p.join(".git").exists() {
+            hallados.push(p.to_string_lossy().into_owned());
+        } else if niveles > 1 {
+            buscar_en(&p, niveles - 1, hallados);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn buscar_repos(ruta: String) -> Result<Vec<String>, String> {
+    buscar_repos_en(&ruta)
 }
 
 #[tauri::command]
