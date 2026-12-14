@@ -1,4 +1,5 @@
 pub mod detail;
+pub mod fetch;
 pub mod filter;
 pub mod graph;
 pub mod repo;
