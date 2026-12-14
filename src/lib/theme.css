@@ -1,0 +1,26 @@
+:root {
+  --carbon: #0b0b0c;
+  --vinilo: #131517;
+  --funda: #1b1e21;
+  --surco: #2a2f34;
+  --crema: #ede6d3;
+  --humo: #9aa0a6;
+  --cian: #5ba3ae;
+  --azul: #1e5f9e;
+  --laton: #b8924a;
+  --burdeos: #b5483f;
+  --verde: #5e9c76;
+
+  --fuente-titulo: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --fuente-ui: Inter, system-ui, sans-serif;
+  --fuente-mono: "IBM Plex Mono", "JetBrains Mono", Consolas, monospace;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--carbon);
+  color: var(--crema);
+  font-family: var(--fuente-ui);
+  color-scheme: dark;
+}
