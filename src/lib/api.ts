@@ -114,7 +114,44 @@ export const hacerSurco = (mensaje: string) => llamar<string>('hacer_surco', { m
 export type ResultadoMezcla =
 	| { estado: 'mezclada' }
 	| { estado: 'ya_al_dia' }
-	| { estado: 'conflicto'; archivos: string[] };
+	| { estado: 'conflicto'; archivos: string[] }
+	| { estado: 'en_curso'; archivos: string[] };
+
+export interface EstadoMezcla {
+	en_curso: boolean;
+	pista: string | null;
+	sin_resolver: string[];
+	resueltos: string[];
+}
+
+/** Un trozo de archivo en conflicto: texto común o un bloque con ambos lados. */
+export type Trozo =
+	| { tipo: 'comun'; texto: string }
+	| { tipo: 'conflicto'; nuestro: string; suyo: string; base: string | null };
+
+export interface ArchivoEnConflicto {
+	ruta: string;
+	binario: boolean;
+	trozos: Trozo[];
+}
+
+export type ModoMezcla = 'rapida' | 'vista' | 'resolver';
+export type LadoCompleto = 'nuestro' | 'suyo';
+
+export const iniciarMezcla = (pista: string, modo: ModoMezcla) =>
+	llamar<ResultadoMezcla>('iniciar_mezcla', { pista, modo });
+export const estadoMezcla = () => llamar<EstadoMezcla>('estado_mezcla');
+export const leerConflicto = (archivo: string) => llamar<ArchivoEnConflicto>('leer_conflicto', { archivo });
+export const resolverConLado = (archivo: string, lado: LadoCompleto) =>
+	llamar<void>('resolver_con_lado', { archivo, lado });
+export const resolverArchivo = (archivo: string, texto: string) =>
+	llamar<void>('resolver_archivo', { archivo, texto });
+/** Devuelve el id corto del surco de mezcla. */
+export const terminarMezcla = () => llamar<string>('terminar_mezcla');
+export const abortarMezcla = () => llamar<void>('abortar_mezcla');
+/** Cambia a `destino` y luego inicia la mezcla de `origen`; no vuelve atrás si la mezcla falla. */
+export const cambiarYMezclar = (destino: string, origen: string, modo: ModoMezcla) =>
+	llamar<ResultadoMezcla>('cambiar_y_mezclar', { destino, origen, modo });
 
 export const crearPista = (nombre: string, desde: string | null, cambiar: boolean) =>
 	llamar<void>('crear_pista', { nombre, desde, cambiar });
@@ -134,6 +171,16 @@ export interface ProyectoRemoto {
 
 export const glabListo = () => llamar<boolean>('glab_listo');
 export const listarProyectosGitlab = () => llamar<ProyectoRemoto[]>('listar_proyectos_gitlab');
+export interface PerfilGitlab {
+	/** El email del surco con el que se buscó. */
+	email: string;
+	username: string;
+	avatar_url: string;
+}
+
+/** Usuario y foto de GitLab para autores `[email, nombre]`; los no encontrados no vienen. */
+export const perfilesGitlab = (autores: [string, string][]) =>
+	llamar<PerfilGitlab[]>('perfiles_gitlab', { autores });
 /** Clona `proyecto` dentro de `carpeta`; devuelve la ruta del repo clonado. */
 export const clonarProyecto = (proyecto: string, carpeta: string) =>
 	llamar<string>('clonar_proyecto', { proyecto, carpeta });

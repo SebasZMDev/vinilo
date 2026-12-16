@@ -1,6 +1,6 @@
 // SOLO PARA VER LA UI SIN TAURI (npm run dev en el navegador): datos inventados.
 // api.ts lo carga únicamente cuando no existe `window.__TAURI_INTERNALS__`.
-import type { DetalleSurco, Fila, Filtro, Pista, RespuestaSurcos, ResultadoFetch, Surco } from './api';
+import type { ArchivoEnConflicto, DetalleSurco, EstadoMezcla, Fila, Filtro, Pista, RespuestaSurcos, ResultadoFetch, Surco } from './api';
 
 // PRNG determinista (mulberry32).
 function rng(seed: number) {
@@ -104,6 +104,10 @@ let mesa: { ruta: string; p: boolean; s: string }[] = [
 	{ ruta: 'README.md', p: true, s: 'M' }
 ];
 
+// Mezcla simulada: una sola en curso a la vez.
+const ARCHIVOS_CONFLICTO = ['src/lib/grafo.ts', 'README.md'];
+let mezcla: { pista: string; sin: string[]; resueltos: string[] } | null = null;
+
 export async function simular(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
 	await espera();
 	switch (cmd) {
@@ -181,8 +185,74 @@ export async function simular(cmd: string, args: Record<string, unknown> = {}): 
 			if (p.includes('al-dia')) return { estado: 'ya_al_dia' };
 			return { estado: 'mezclada' };
 		}
+		case 'iniciar_mezcla':
+		case 'cambiar_y_mezclar': {
+			const p = (cmd === 'iniciar_mezcla' ? args.pista : args.origen) as string;
+			const modo = args.modo as string;
+			if (!['rapida', 'vista', 'resolver'].includes(modo)) throw new Error(`Modo de mezcla no válido: «${modo}»`);
+			if (mezcla) throw new Error('Ya hay una mezcla en curso: termínala o abórtala primero');
+			if (p.includes('al-dia')) return { estado: 'ya_al_dia' };
+			if (p.includes('conflicto')) {
+				if (modo === 'rapida') return { estado: 'conflicto', archivos: ARCHIVOS_CONFLICTO };
+				mezcla = { pista: p, sin: [...ARCHIVOS_CONFLICTO], resueltos: [] };
+				return { estado: 'en_curso', archivos: [...ARCHIVOS_CONFLICTO] };
+			}
+			if (modo === 'vista') {
+				mezcla = { pista: p, sin: [], resueltos: [] };
+				return { estado: 'en_curso', archivos: [] };
+			}
+			return { estado: 'mezclada' };
+		}
+		case 'estado_mezcla':
+			return {
+				en_curso: !!mezcla,
+				pista: mezcla?.pista ?? null,
+				sin_resolver: mezcla ? [...mezcla.sin] : [],
+				resueltos: mezcla ? [...mezcla.resueltos] : []
+			} satisfies EstadoMezcla;
+		case 'leer_conflicto': {
+			const archivo = args.archivo as string;
+			if (!mezcla || !ARCHIVOS_CONFLICTO.includes(archivo)) throw new Error(`«${archivo}» no está en conflicto.`);
+			return {
+				ruta: archivo,
+				binario: false,
+				trozos: [
+					{ tipo: 'comun', texto: 'línea de arriba\n' },
+					{ tipo: 'conflicto', nuestro: 'const x = 1;\n', suyo: 'const x = 2;\n', base: 'const x = 0;\n' },
+					{ tipo: 'comun', texto: 'línea del medio\n' },
+					{ tipo: 'conflicto', nuestro: 'titulo = "A"\n', suyo: 'titulo = "B"\n', base: null },
+					{ tipo: 'comun', texto: 'línea de abajo\n' }
+				]
+			} satisfies ArchivoEnConflicto;
+		}
+		case 'resolver_con_lado':
+		case 'resolver_archivo': {
+			const archivo = args.archivo as string;
+			if (cmd === 'resolver_con_lado' && !['nuestro', 'suyo'].includes(args.lado as string))
+				throw new Error(`Lado no válido: «${args.lado}»`);
+			if (!mezcla || !mezcla.sin.includes(archivo)) throw new Error(`«${archivo}» no está en conflicto.`);
+			mezcla.sin = mezcla.sin.filter((f) => f !== archivo);
+			mezcla.resueltos.push(archivo);
+			return null;
+		}
+		case 'terminar_mezcla': {
+			if (!mezcla) throw new Error('No hay ninguna mezcla en curso que terminar');
+			if (mezcla.sin.length) throw new Error(`Aún hay archivos sin resolver: ${mezcla.sin.join(', ')}`);
+			mezcla = null;
+			return 'abc1234';
+		}
+		case 'abortar_mezcla':
+			if (!mezcla) throw new Error('No hay ninguna mezcla en curso que abortar');
+			mezcla = null;
+			return null;
 		case 'glab_listo':
 			return true;
+		case 'perfiles_gitlab':
+			return ((args?.autores as [string, string][]) ?? []).map(([email, nombre]) => ({
+				email,
+				username: nombre.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '') || 'anon',
+				avatar_url: ''
+			}));
 		case 'listar_proyectos_gitlab':
 			return [
 				{ ruta: 'equipo/alfa', nombre: 'Alfa', descripcion: 'Servicio de ejemplo', ultima_actividad: '2026-12-12T08:30:00Z', archivado: false },

@@ -4,27 +4,36 @@
 	import PanelRepos from '$lib/PanelRepos.svelte';
 	import Filtros from '$lib/Filtros.svelte';
 	import DetalleSurco from '$lib/DetalleSurco.svelte';
+	import MesaConflictos from '$lib/MesaConflictos.svelte';
+	import MenuMezcla from '$lib/MenuMezcla.svelte';
 	import MesaTrabajo from '$lib/MesaTrabajo.svelte';
 	import AccionesPista from '$lib/AccionesPista.svelte';
 	import DesdeGitlab from '$lib/DesdeGitlab.svelte';
 	import {
 		abrirRepo,
 		buscarRepos,
+		cambiarYMezclar,
 		cargarSurcos,
 		detalleSurco,
+		estadoMezcla,
 		elegirCarpeta,
 		enTauri,
 		listarAutores,
 		listarPistas,
 		mensajeDeError,
+		perfilesGitlab,
 		traerLoNuevo,
 		type DetalleSurco as Detalle,
 		type Fila,
+		type ModoMezcla,
+		type PerfilGitlab,
 		type Pista,
 		type ResultadoFetch,
 		type Surco
 	} from '$lib/api';
 	import { agregarRepo, cargarLista, guardarLista, normalizar, quitarRepo } from '$lib/repos';
+	import { claveAutor } from '$lib/graph/canvas';
+
 
 	let repos = $state<string[]>([]);
 	let activo = $state<string | null>(null);
@@ -45,6 +54,9 @@
 	let cargandoDetalle = $state(false);
 
 	let verMesa = $state(false);
+	/** Mezcla en curso (pantalla de conflictos); `pista` es lo que se mezcla, si se sabe. */
+	let mezcla = $state<{ pista: string | null } | null>(null);
+	const destino = $derived(pistas.find((p) => !p.remota && p.actual)?.nombre ?? null);
 	let trayendo = $state(false);
 	let resultados = $state<Record<string, ResultadoFetch>>({});
 
@@ -58,6 +70,43 @@
 	// Contadores para descartar respuestas de peticiones viejas.
 	let epoca = 0;
 	let epocaDetalle = 0;
+
+	// Perfiles de GitLab (foto y usuario) de los autores, por repo. Se piden una sola vez por autor.
+	let perfilesPorRepo = $state<Record<string, Record<string, PerfilGitlab>>>({});
+	const perfiles = $derived(perfilesPorRepo[activo ?? ''] ?? {});
+	const perfilesPedidos = new Set<string>();
+
+	async function pedirPerfiles(repo: string, lista: Surco[]) {
+		// De a 40 autores por vuelta, hasta que no quede ninguno sin pedir.
+		for (;;) {
+			const nuevos = new Map<string, string>();
+			for (const s of lista) {
+				const k = claveAutor(s.email);
+				if (!k || perfilesPedidos.has(`${repo}|${k}`) || nuevos.has(k)) continue;
+				nuevos.set(k, s.autor);
+				if (nuevos.size >= 40) break;
+			}
+			if (nuevos.size === 0) return;
+			for (const k of nuevos.keys()) perfilesPedidos.add(`${repo}|${k}`);
+			try {
+				const hallados = await perfilesGitlab([...nuevos].map(([email, nombre]) => [email, nombre]));
+				if (hallados.length > 0) {
+					const siguiente = { ...(perfilesPorRepo[repo] ?? {}) };
+					for (const p of hallados) siguiente[claveAutor(p.email)] = p;
+					perfilesPorRepo = { ...perfilesPorRepo, [repo]: siguiente };
+				}
+			} catch {
+				// Sin glab o sin sesión: el grafo sigue con sus iniciales, sin molestar.
+				return;
+			}
+		}
+	}
+
+	$effect(() => {
+		const repo = activo;
+		const lista = surcos;
+		if (repo && lista.length > 0) void pedirPerfiles(repo, lista);
+	});
 
 	const claveRuta = (r: string) => normalizar(r).toLowerCase();
 	const surcoSeleccionado = $derived(surcos.find((s) => s.id === seleccionado) ?? null);
@@ -149,10 +198,15 @@
 		autores = [];
 		pistas = [];
 		activo = ruta;
+		mezcla = null;
 		try {
 			await abrirRepo(ruta);
 			if (mia !== epoca) return;
 			await cargarMetadatos(mia);
+			// Una mezcla a medias (por ejemplo tras cerrar la app) se retoma.
+			const m = await estadoMezcla();
+			if (mia !== epoca) return;
+			if (m.en_curso) mezcla = { pista: m.pista };
 		} catch (e) {
 			if (mia !== epoca) return;
 			activo = null;
@@ -272,6 +326,54 @@
 		await primeraTanda();
 	}
 
+	// Mezcla por arrastre: soltar una etiqueta sobre otra.
+	let propuesta = $state<{ origen: Pista; destino: Pista } | null>(null);
+	let mezclando = $state(false);
+
+	function soltarPista(origen: Pista, destinoP: Pista) {
+		if (mezclando || mezcla) return;
+		propuesta = { origen, destino: destinoP };
+	}
+
+	async function elegirModo(modo: ModoMezcla) {
+		if (!propuesta || mezclando) return;
+		const { origen, destino: dest } = propuesta;
+		mezclando = true;
+		try {
+			const r = await cambiarYMezclar(dest.nombre, origen.nombre, modo);
+			propuesta = null;
+			if (r.estado === 'en_curso' || r.estado === 'conflicto') {
+				mezcla = { pista: origen.nombre };
+				await refrescarTrasPista();
+			} else {
+				avisar(
+					r.estado === 'ya_al_dia'
+						? `«${dest.nombre}» ya tenía todo lo de «${origen.nombre}».`
+						: `Mezclado «${origen.nombre}» en «${dest.nombre}».`
+				);
+				await refrescarTrasPista();
+			}
+		} catch (e) {
+			propuesta = null;
+			fallo('No pude mezclar', e);
+			await refrescarTrasPista(); // el cambio de pista pudo haber ocurrido
+		} finally {
+			mezclando = false;
+		}
+	}
+
+	function mezclaTerminada(id: string) {
+		mezcla = null;
+		avisar(`Mezcla terminada: surco ${id.slice(0, 7)}.`);
+		void refrescarTrasPista();
+	}
+
+	function mezclaAbortada() {
+		mezcla = null;
+		avisar('Mezcla abortada: todo quedó como estaba.');
+		void refrescarTrasPista();
+	}
+
 	const hayFiltro = $derived(autor !== null || pista !== null);
 </script>
 
@@ -293,8 +395,25 @@
 		<button class="mesa" disabled={activo === null} onclick={() => (verMesa = !verMesa)}>
 			{verMesa ? 'Ver detalle' : 'Mesa de trabajo'}
 		</button>
-		<AccionesPista {pistas} deshabilitado={activo === null} cambio={refrescarTrasPista} />
+		<AccionesPista {pistas} deshabilitado={activo === null} cambio={refrescarTrasPista}
+			mezclaEnCurso={(p) => (mezcla = { pista: p })}
+		/>
 	</header>
+
+	{#if mezcla}
+		<MesaConflictos pista={mezcla.pista} {destino} terminada={mezclaTerminada} abortada={mezclaAbortada} {avisar} />
+	{/if}
+
+	{#if propuesta}
+		<MenuMezcla
+			origen={propuesta.origen}
+			destino={propuesta.destino}
+			actual={destino}
+			ocupado={mezclando}
+			elegir={elegirModo}
+			cancelar={() => (propuesta = null)}
+		/>
+	{/if}
 
 	{#if verGitlab}
 		<DesdeGitlab clonados={sumarClonados} cerrar={() => (verGitlab = false)} />
@@ -342,7 +461,7 @@
 					</div>
 				{:else}
 					{#key claveGrafo}
-						<GrafoDisco {surcos} {filas} {seleccionado} {cargando} {seleccionar} pedirMas={() => pedirMas()} />
+						<GrafoDisco {surcos} {filas} {seleccionado} {cargando} {perfiles} {pistas} {seleccionar} {soltarPista} pedirMas={() => pedirMas()} />
 					{/key}
 					{#if !cargado}
 						<div class="cargando">Poniendo la aguja…</div>

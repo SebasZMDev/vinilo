@@ -1,13 +1,15 @@
 <script lang="ts">
-	import { borrarPista, cambiarPista, crearPista, mensajeDeError, mezclarPista, type Pista } from './api';
+	import { borrarPista, cambiarPista, crearPista, iniciarMezcla, mensajeDeError, type Pista } from './api';
 
 	interface Props {
 		pistas: Pista[];
 		deshabilitado?: boolean;
 		/** Se llama tras cada acción para refrescar pistas y grafo. */
 		cambio: () => void | Promise<void>;
+		/** La mezcla quedó en curso: la página abre la mesa de conflictos. */
+		mezclaEnCurso: (pista: string) => void;
 	}
-	let { pistas, deshabilitado = false, cambio }: Props = $props();
+	let { pistas, deshabilitado = false, cambio, mezclaEnCurso }: Props = $props();
 
 	type Accion = 'crear' | 'cambiar' | 'borrar' | 'mezclar';
 	const BOTONES: [Accion, string][] = [
@@ -71,12 +73,11 @@
 
 	const mezclar = () =>
 		ejecutar(async () => {
-			const r = await mezclarPista(elegida);
-			if (r.estado === 'conflicto')
-				return {
-					tipo: 'aviso',
-					texto: `Conflicto al mezclar «${elegida}» en «${actual}» (${r.archivos.join(', ')}). No se cambió nada; resolver conflictos llegará en una versión futura.`
-				};
+			const r = await iniciarMezcla(elegida, 'resolver');
+			if (r.estado === 'en_curso' || r.estado === 'conflicto') {
+				mezclaEnCurso(elegida);
+				return { tipo: 'aviso', texto: `Mezcla de «${elegida}» en curso: resuélvela en la mesa.` };
+			}
 			return {
 				tipo: 'ok',
 				texto:
