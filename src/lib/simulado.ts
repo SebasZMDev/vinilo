@@ -97,6 +97,13 @@ const norm = (r: string) => r.replace(/\\/g, '/').replace(/\/+$/, '');
 const nombreVisible = (a: string) => (a.trim() === '' ? 'Desconocido' : a);
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 
+// Mesa simulada (v2).
+let mesa: { ruta: string; p: boolean; s: string }[] = [
+	{ ruta: 'src/lib/grafo.ts', p: false, s: 'M' },
+	{ ruta: 'notas de año.txt', p: false, s: '?' },
+	{ ruta: 'README.md', p: true, s: 'M' }
+];
+
 export async function simular(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
 	await espera();
 	switch (cmd) {
@@ -144,6 +151,26 @@ export async function simular(cmd: string, args: Record<string, unknown> = {}): 
 				ok: i % 2 === 0,
 				mensaje: i % 2 === 0 ? 'Al día' : 'Este repositorio no tiene remoto configurado.'
 			})) satisfies ResultadoFetch[];
+		case 'estado_mesa':
+			return mesa.map((m) => ({
+				ruta: m.ruta,
+				estado_preparado: m.p ? (m.s === '?' ? 'A' : m.s) : ' ',
+				estado_sin_preparar: m.p ? ' ' : m.s
+			}));
+		case 'preparar_archivos':
+			for (const m of mesa) if ((args.archivos as string[]).includes(m.ruta)) m.p = true;
+			return null;
+		case 'quitar_preparados':
+			for (const m of mesa) if ((args.archivos as string[]).includes(m.ruta)) m.p = false;
+			return null;
+		case 'diff_mesa':
+			return '@@ -1,2 +1,2 @@\n línea igual\n-vieja\n+nueva\n';
+		case 'hacer_surco': {
+			if (!(args.mensaje as string).trim()) throw new Error('Escribe un mensaje para el surco.');
+			if (!mesa.some((m) => m.p)) throw new Error('No hay nada preparado: prepara al menos un archivo antes de hacer el surco.');
+			mesa = mesa.filter((m) => !m.p);
+			return 'abcdef0123456789abcdef0123456789abcdef01';
+		}
 		default:
 			throw new Error(`Comando simulado desconocido: ${cmd}`);
 	}

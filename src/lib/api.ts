@@ -95,3 +95,19 @@ export function mensajeDeError(e: unknown): string {
 	if (e instanceof Error) return e.message;
 	return 'Algo salió mal y no hay más detalle.';
 }
+
+// --- Mesa de trabajo (v2) ---
+
+export interface CambioArchivo {
+	ruta: string;
+	/** ' ' si no hay; A, M, D... */
+	estado_preparado: string;
+	/** ' ' si no hay; M, D o '?' (sin rastrear). */
+	estado_sin_preparar: string;
+}
+
+export const estadoMesa = () => llamar<CambioArchivo[]>('estado_mesa');
+export const prepararArchivos = (archivos: string[]) => llamar<void>('preparar_archivos', { archivos });
+export const quitarPreparados = (archivos: string[]) => llamar<void>('quitar_preparados', { archivos });
+export const diffMesa = (archivo: string, preparado: boolean) => llamar<string>('diff_mesa', { archivo, preparado });
+export const hacerSurco = (mensaje: string) => llamar<string>('hacer_surco', { mensaje });

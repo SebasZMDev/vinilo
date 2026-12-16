@@ -4,6 +4,7 @@
 	import PanelRepos from '$lib/PanelRepos.svelte';
 	import Filtros from '$lib/Filtros.svelte';
 	import DetalleSurco from '$lib/DetalleSurco.svelte';
+	import MesaTrabajo from '$lib/MesaTrabajo.svelte';
 	import {
 		abrirRepo,
 		buscarRepos,
@@ -41,6 +42,7 @@
 	let detalle = $state<Detalle | null>(null);
 	let cargandoDetalle = $state(false);
 
+	let verMesa = $state(false);
 	let trayendo = $state(false);
 	let resultados = $state<Record<string, ResultadoFetch>>({});
 
@@ -231,6 +233,18 @@
 		}
 	}
 
+	/** Tras un surco nuevo: refresca el grafo conservando el filtro. */
+	async function surcoHecho() {
+		reiniciarLista();
+		const mia = epoca;
+		try {
+			await cargarMetadatos(mia);
+		} catch (e) {
+			fallo('No pude refrescar las pistas', e);
+		}
+		await primeraTanda();
+	}
+
 	const hayFiltro = $derived(autor !== null || pista !== null);
 </script>
 
@@ -249,6 +263,9 @@
 			cambiarAutor={(a) => cambiarFiltro(a, pista)}
 			cambiarPista={(p) => cambiarFiltro(autor, p)}
 		/>
+		<button class="mesa" disabled={activo === null} onclick={() => (verMesa = !verMesa)}>
+			{verMesa ? 'Ver detalle' : 'Mesa de trabajo'}
+		</button>
 		<button class="mezclar" disabled title="Mezclar pistas llegará en una versión futura">
 			Mezclar · próximamente
 		</button>
@@ -303,7 +320,11 @@
 				{/if}
 			</section>
 			<section class="detalle">
-				<DetalleSurco surco={surcoSeleccionado} {detalle} cargando={cargandoDetalle} />
+				{#if verMesa && activo !== null}
+					{#key activo}<MesaTrabajo alHacerSurco={surcoHecho} />{/key}
+				{:else}
+					<DetalleSurco surco={surcoSeleccionado} {detalle} cargando={cargandoDetalle} />
+				{/if}
 			</section>
 		</main>
 	</div>
@@ -356,6 +377,19 @@
 		border-radius: 6px;
 		padding: 5px 10px;
 		font-size: 12px;
+		cursor: not-allowed;
+	}
+	.mesa {
+		background: none;
+		border: 1px solid var(--laton);
+		color: var(--crema);
+		border-radius: 6px;
+		padding: 5px 10px;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.mesa:disabled {
+		opacity: 0.45;
 		cursor: not-allowed;
 	}
 	.avisos {
