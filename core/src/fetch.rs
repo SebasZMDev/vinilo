@@ -67,7 +67,8 @@ fn traer_uno(ruta: &Path, limite: Duration) -> ResultadoFetch {
 
 fn comando(ruta: &Path) -> Command {
     let mut c = Command::new("git");
-    c.args(["-c", "credential.interactive=never", "-C"])
+    crate::git_cmd::sin_ventana(&mut c)
+        .args(["-c", "credential.interactive=never", "-C"])
         .arg(ruta)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_ASKPASS", "")

@@ -14,13 +14,15 @@ pub enum ResultadoMezcla {
     YaAlDia,
     /// Hubo conflicto: la mezcla se abortó y el repositorio quedó como estaba.
     Conflicto { archivos: Vec<String> },
+    /// La mezcla quedó en curso para revisarla o resolverla (vacía si no hay conflictos).
+    EnCurso { archivos: Vec<String> },
 }
 
 fn error(msg: impl Into<String>) -> ViniloError {
     ViniloError::Git(msg.into())
 }
 
-fn validar_nombre(ruta: &Path, nombre: &str) -> Result<(), ViniloError> {
+pub(crate) fn validar_nombre(ruta: &Path, nombre: &str) -> Result<(), ViniloError> {
     let ok = !nombre.trim().is_empty()
         && !nombre.starts_with('-')
         && correr(ruta, &["check-ref-format", "--branch", nombre])?.exito;
@@ -36,7 +38,7 @@ fn existe(ruta: &Path, nombre: &str) -> Result<bool, ViniloError> {
     Ok(correr(ruta, &["rev-parse", "--verify", "--quiet", &r])?.exito)
 }
 
-fn exigir_existe(ruta: &Path, nombre: &str) -> Result<(), ViniloError> {
+pub(crate) fn exigir_existe(ruta: &Path, nombre: &str) -> Result<(), ViniloError> {
     if existe(ruta, nombre)? {
         Ok(())
     } else {
@@ -44,12 +46,12 @@ fn exigir_existe(ruta: &Path, nombre: &str) -> Result<(), ViniloError> {
     }
 }
 
-fn pista_actual(ruta: &Path) -> Result<Option<String>, ViniloError> {
+pub(crate) fn pista_actual(ruta: &Path) -> Result<Option<String>, ViniloError> {
     let s = correr(ruta, &["symbolic-ref", "--short", "-q", "HEAD"])?;
     Ok(s.exito.then(|| s.out.trim().to_string()).filter(|n| !n.is_empty()))
 }
 
-fn bloquea_cambios(err: &str) -> bool {
+pub(crate) fn bloquea_cambios(err: &str) -> bool {
     err.contains("would be overwritten") || err.contains("local changes") || err.contains("Please commit")
 }
 
@@ -115,24 +117,5 @@ pub fn borrar_pista(ruta: &Path, nombre: &str) -> Result<(), ViniloError> {
 
 /// Mezcla `pista` en la pista actual. Si hay conflicto, aborta y deja el repo limpio.
 pub fn mezclar(ruta: &Path, pista: &str) -> Result<ResultadoMezcla, ViniloError> {
-    validar_nombre(ruta, pista)?;
-    exigir_existe(ruta, pista)?;
-    if pista_actual(ruta)?.is_none() {
-        return Err(error("No hay una pista actual (HEAD suelto): cámbiate a una pista antes de mezclar"));
-    }
-    let s = correr(ruta, &["merge", "--no-edit", pista])?;
-    if s.exito {
-        return Ok(if s.out.contains("Already up to date") { ResultadoMezcla::YaAlDia } else { ResultadoMezcla::Mezclada });
-    }
-    let u = correr(ruta, &["diff", "--name-only", "--diff-filter=U"])?;
-    let archivos: Vec<String> = u.out.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
-    if archivos.is_empty() {
-        if bloquea_cambios(&s.err) {
-            return Err(error("No puedo mezclar: tienes cambios sin guardar que chocan. Guárdalos (commit) o descártalos primero"));
-        }
-        let linea = s.err.lines().chain(s.out.lines()).map(str::trim).find(|l| !l.is_empty()).unwrap_or("git falló");
-        return Err(error(linea.chars().take(200).collect::<String>()));
-    }
-    git(ruta, &["merge", "--abort"])?;
-    Ok(ResultadoMezcla::Conflicto { archivos })
+    crate::conflictos::iniciar_mezcla(ruta, pista, crate::conflictos::ModoMezcla::Rapida)
 }

@@ -12,9 +12,22 @@ pub struct Salida {
     pub err: String,
 }
 
+/// En Windows, evita que cada `git`/`glab` lanzado abra una ventana de consola
+/// (la app de escritorio no tiene consola propia). En otros sistemas no hace nada.
+pub fn sin_ventana(c: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    c
+}
+
 /// Corre `git -C ruta <args>` y devuelve la salida cruda (no falla si git sale con error).
 pub fn correr(ruta: &Path, args: &[&str]) -> Result<Salida, ViniloError> {
-    let o = Command::new("git")
+    let mut cmd = Command::new("git");
+    let o = sin_ventana(&mut cmd)
         .arg("-C")
         .arg(ruta)
         .args(args)

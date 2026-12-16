@@ -32,7 +32,8 @@ impl Disco {
 
     /// Ejecuta git sin shell; devuelve la salida cruda si termina bien.
     fn git_salida(&self, args: &[&str]) -> Result<Vec<u8>, ViniloError> {
-        let o = Command::new("git")
+        let mut cmd = Command::new("git");
+        let o = crate::git_cmd::sin_ventana(&mut cmd)
             .args(["--literal-pathspecs", "-c", "core.quotepath=false", "-C"])
             .arg(self.carpeta_git())
             .args(args)

@@ -1,3 +1,4 @@
+pub mod conflictos;
 pub mod detail;
 pub mod fetch;
 pub mod filter;
