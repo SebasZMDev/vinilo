@@ -181,6 +181,19 @@ export async function simular(cmd: string, args: Record<string, unknown> = {}): 
 			if (p.includes('al-dia')) return { estado: 'ya_al_dia' };
 			return { estado: 'mezclada' };
 		}
+		case 'glab_listo':
+			return true;
+		case 'listar_proyectos_gitlab':
+			return [
+				{ ruta: 'equipo/alfa', nombre: 'Alfa', descripcion: 'Servicio de ejemplo', ultima_actividad: '2026-12-12T08:30:00Z', archivado: false },
+				{ ruta: 'equipo/beta', nombre: 'Beta', descripcion: '', ultima_actividad: '2026-12-10T10:00:00Z', archivado: false },
+				{ ruta: 'equipo/viejo', nombre: 'Viejo', descripcion: 'Archivado', ultima_actividad: '2025-01-02T10:00:00Z', archivado: true }
+			];
+		case 'clonar_proyecto': {
+			const proyecto = args.proyecto as string;
+			if (proyecto.includes('viejo')) throw new Error('Ya existe una carpeta «viejo» en el destino; no se toca.');
+			return `${args.carpeta as string}/${proyecto.split('/').pop()}`;
+		}
 		default:
 			throw new Error(`Comando simulado desconocido: ${cmd}`);
 	}

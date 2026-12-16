@@ -58,3 +58,19 @@ Propuesto, aún sin implementar (`docs/superpowers/plans/2026-12-16-vinilo-v4.md
 - Resolver conflictos con tres paneles, en vez de solo abortar.
 
 Más adelante, según `docs/hoja-de-ruta-gitkraken.md`: push y pull, deshacer, preparar por trozo, buscar surcos por texto.
+
+## GitLab y agentes
+
+Vinilo usa la sesión de `glab` (inicia sesión con `glab auth login`); no guarda tokens.
+
+- En la app: **Traer desde GitLab** lista tus proyectos, los clonas en la carpeta que elijas y se suman a los discos. Nunca pisa una carpeta que ya existe.
+- Para agentes y scripts, `vinilo-cli` imprime siempre JSON (`{"error": "..."}` y código 1 si falla):
+
+```
+vinilo-cli gitlab estado
+vinilo-cli gitlab listar
+vinilo-cli gitlab clonar grupo/proyecto D:\Trabajo\repos
+vinilo-cli traer <ruta-repo> [<ruta-repo>...]
+```
+
+No hace push ni borra nada.

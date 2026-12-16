@@ -11,8 +11,9 @@
 		agregar: () => void;
 		quitar: (ruta: string) => void;
 		traer: () => void;
+		desdeGitlab: () => void;
 	}
-	let { repos, activo, resultados, trayendo, elegir, agregar, quitar, traer }: Props = $props();
+	let { repos, activo, resultados, trayendo, elegir, agregar, quitar, traer, desdeGitlab }: Props = $props();
 
 	const nombre = (ruta: string) => ruta.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || ruta;
 	const clave = (ruta: string) => ruta.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
@@ -56,6 +57,7 @@
 		<button onclick={traer} disabled={trayendo || repos.length === 0}>
 			{trayendo ? 'Trayendo…' : 'Traer lo nuevo'}
 		</button>
+		<button onclick={desdeGitlab}>Traer desde GitLab</button>
 	</div>
 </aside>
 

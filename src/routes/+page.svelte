@@ -6,6 +6,7 @@
 	import DetalleSurco from '$lib/DetalleSurco.svelte';
 	import MesaTrabajo from '$lib/MesaTrabajo.svelte';
 	import AccionesPista from '$lib/AccionesPista.svelte';
+	import DesdeGitlab from '$lib/DesdeGitlab.svelte';
 	import {
 		abrirRepo,
 		buscarRepos,
@@ -207,6 +208,17 @@
 		}
 	}
 
+	let verGitlab = $state(false);
+
+	/** Suma a la lista los repos recién clonados desde GitLab. */
+	function sumarClonados(rutas: string[]) {
+		let lista = repos;
+		for (const r of rutas) lista = agregarRepo(lista, r);
+		repos = lista;
+		guardarLista(repos);
+		if (activo === null && rutas.length > 0) void elegirRepo(rutas[0]);
+	}
+
 	function quitar(ruta: string) {
 		repos = quitarRepo(repos, ruta); // solo de la lista; el disco duro no se toca
 		guardarLista(repos);
@@ -284,6 +296,10 @@
 		<AccionesPista {pistas} deshabilitado={activo === null} cambio={refrescarTrasPista} />
 	</header>
 
+	{#if verGitlab}
+		<DesdeGitlab clonados={sumarClonados} cerrar={() => (verGitlab = false)} />
+	{/if}
+
 	{#if avisos.length > 0}
 		<div class="avisos" role="alert">
 			{#each avisos as a (a.id)}
@@ -305,6 +321,7 @@
 			{agregar}
 			{quitar}
 			traer={traer}
+			desdeGitlab={() => (verGitlab = true)}
 		/>
 
 		<main>

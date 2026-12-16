@@ -83,9 +83,9 @@ export const detalleSurco = (id: string) => llamar<DetalleSurco>('detalle_surco'
 export const traerLoNuevo = (rutas: string[]) => llamar<ResultadoFetch[]>('traer_lo_nuevo', { rutas });
 
 /** Diálogo para elegir una carpeta; `null` si se cancela. */
-export async function elegirCarpeta(): Promise<string | null> {
+export async function elegirCarpeta(titulo = 'Elige una carpeta con repositorios'): Promise<string | null> {
 	if (!enTauri()) return 'C:/Simulado';
-	const r = await open({ directory: true, multiple: false, title: 'Elige una carpeta con repositorios' });
+	const r = await open({ directory: true, multiple: false, title: titulo });
 	return typeof r === 'string' ? r : null;
 }
 
@@ -121,3 +121,19 @@ export const crearPista = (nombre: string, desde: string | null, cambiar: boolea
 export const cambiarPista = (nombre: string) => llamar<void>('cambiar_pista', { nombre });
 export const borrarPista = (nombre: string) => llamar<void>('borrar_pista', { nombre });
 export const mezclarPista = (pista: string) => llamar<ResultadoMezcla>('mezclar_pista', { pista });
+
+// --- GitLab (vía glab; Vinilo no guarda tokens) ---
+
+export interface ProyectoRemoto {
+	ruta: string;
+	nombre: string;
+	descripcion: string;
+	ultima_actividad: string;
+	archivado: boolean;
+}
+
+export const glabListo = () => llamar<boolean>('glab_listo');
+export const listarProyectosGitlab = () => llamar<ProyectoRemoto[]>('listar_proyectos_gitlab');
+/** Clona `proyecto` dentro de `carpeta`; devuelve la ruta del repo clonado. */
+export const clonarProyecto = (proyecto: string, carpeta: string) =>
+	llamar<string>('clonar_proyecto', { proyecto, carpeta });

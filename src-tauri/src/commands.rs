@@ -7,6 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 use vinilo_core::detail::DetalleSurco;
 use vinilo_core::fetch::{ResultadoFetch, traer_lo_nuevo as fetch_repos};
 use vinilo_core::filter::Filtro;
+use vinilo_core::gitlab::{self, ProyectoRemoto};
 use vinilo_core::graph::{Fila, disponer};
 use vinilo_core::mesa::{self, CambioArchivo};
 use vinilo_core::pistas::{self, ResultadoMezcla};
@@ -232,4 +233,32 @@ pub fn borrar_pista(estado: tauri::State<Estado>, nombre: String) -> Result<(), 
 #[tauri::command]
 pub fn mezclar_pista(estado: tauri::State<Estado>, pista: String) -> Result<ResultadoMezcla, String> {
     mezclar_pista_en(&estado, &pista)
+}
+
+// --- GitLab (vía glab) ---
+
+#[tauri::command]
+pub async fn glab_listo() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(gitlab::glab_listo)
+        .await
+        .map_err(|e| format!("La comprobación de glab falló: {e}"))
+}
+
+#[tauri::command]
+pub async fn listar_proyectos_gitlab() -> Result<Vec<ProyectoRemoto>, String> {
+    tauri::async_runtime::spawn_blocking(|| gitlab::listar_proyectos().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("La lista de proyectos falló: {e}"))?
+}
+
+/// Clona `proyecto` dentro de `carpeta` y devuelve la ruta del repo clonado.
+#[tauri::command]
+pub async fn clonar_proyecto(proyecto: String, carpeta: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gitlab::clonar(&proyecto, Path::new(&carpeta))
+            .map(|r| r.to_string_lossy().into_owned())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("La clonación falló: {e}"))?
 }

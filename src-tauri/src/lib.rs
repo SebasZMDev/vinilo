@@ -22,6 +22,9 @@ pub fn run() {
             commands::cambiar_pista,
             commands::borrar_pista,
             commands::mezclar_pista,
+            commands::glab_listo,
+            commands::listar_proyectos_gitlab,
+            commands::clonar_proyecto,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

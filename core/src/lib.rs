@@ -2,6 +2,7 @@ pub mod detail;
 pub mod fetch;
 pub mod filter;
 pub mod git_cmd;
+pub mod gitlab;
 pub mod graph;
 pub mod mesa;
 pub mod pistas;
