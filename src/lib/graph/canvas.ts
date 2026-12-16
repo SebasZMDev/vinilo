@@ -6,7 +6,9 @@ export const MAX_CARRILES_VISIBLES = 14;
 const RADIO = 5;
 
 // Paleta ZM (theme.css). Un color por carril, cíclico.
-const COLORES = ['#5ba3ae', '#3f86cc', '#b8924a', '#5e9c76', '#b5483f', '#9aa0a6', '#8f7bb0', '#d1b27a'];
+// Solo colores de la paleta ZM (cian, latón, verde, burdeos, azul Blue Note, humo).
+const COLORES = ['#5ba3ae', '#b8924a', '#5e9c76', '#b5483f', '#1e5f9e', '#9aa0a6'];
+const LATON = '#b8924a';
 const CARBON = '#0b0b0c';
 const CREMA = '#ede6d3';
 const HUMO = '#9aa0a6';
@@ -208,10 +210,9 @@ export function dibujar(ctx: CanvasRenderingContext2D, o: OpcionesDibujo): void 
 		const s = surcos[f.surco_idx];
 		if (!s) continue;
 		const y = yTop(i) + ALTO_FILA / 2;
-		const sel = s.id === o.seleccionado;
 
 		ctx.font = `13px ${FUENTE_UI}`;
-		ctx.fillStyle = sel ? CREMA : '#d6cfbd';
+		ctx.fillStyle = CREMA;
 		ctx.textAlign = 'left';
 		ctx.fillText(recortar(ctx, s.resumen, xAutor - xT - 12), xT, y);
 
@@ -222,7 +223,7 @@ export function dibujar(ctx: CanvasRenderingContext2D, o: OpcionesDibujo): void 
 		}
 		ctx.textAlign = 'right';
 		ctx.font = `12px ${FUENTE_MONO}`;
-		ctx.fillStyle = '#b8924a';
+		ctx.fillStyle = LATON;
 		ctx.fillText(fechaRelativa(s.fecha, ahora), xFecha, y);
 		ctx.textAlign = 'left';
 	}
