@@ -4,6 +4,7 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
+use vinilo_core::conflictos::{self, ArchivoEnConflicto, EstadoMezcla, LadoCompleto, ModoMezcla};
 use vinilo_core::detail::DetalleSurco;
 use vinilo_core::fetch::{ResultadoFetch, traer_lo_nuevo as fetch_repos};
 use vinilo_core::filter::Filtro;
@@ -133,9 +134,15 @@ pub fn cargar_surcos(estado: tauri::State<Estado>, desde: usize, filtro: Filtro)
     cargar_surcos_en(&estado, desde, filtro)
 }
 
+/// En un hilo aparte: el detalle lanza varios `git` y no debe congelar la UI.
 #[tauri::command]
-pub fn detalle_surco(estado: tauri::State<Estado>, id: String) -> Result<DetalleSurco, String> {
-    detalle_surco_en(&estado, &id)
+pub async fn detalle_surco(estado: tauri::State<'_, Estado>, id: String) -> Result<DetalleSurco, String> {
+    let ruta = ruta_abierta(&estado)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        abrir(&ruta).map_err(|e| e.to_string())?.detalle(&id).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("La lectura del detalle falló: {e}"))?
 }
 
 /// Corre en un hilo aparte para no congelar la UI (git fetch puede tardar).
@@ -235,6 +242,138 @@ pub fn mezclar_pista(estado: tauri::State<Estado>, pista: String) -> Result<Resu
     mezclar_pista_en(&estado, &pista)
 }
 
+// --- Mezclas con conflictos ---
+
+fn parse_modo(modo: &str) -> Result<ModoMezcla, String> {
+    match modo {
+        "rapida" => Ok(ModoMezcla::Rapida),
+        "vista" => Ok(ModoMezcla::Vista),
+        "resolver" => Ok(ModoMezcla::Resolver),
+        otro => Err(format!("Modo de mezcla no válido: «{otro}» (usa rapida, vista o resolver)")),
+    }
+}
+
+fn parse_lado(lado: &str) -> Result<LadoCompleto, String> {
+    match lado {
+        "nuestro" => Ok(LadoCompleto::Nuestro),
+        "suyo" => Ok(LadoCompleto::Suyo),
+        otro => Err(format!("Lado no válido: «{otro}» (usa nuestro o suyo)")),
+    }
+}
+
+pub fn iniciar_mezcla_en(estado: &Estado, pista: &str, modo: &str) -> Result<ResultadoMezcla, String> {
+    let modo = parse_modo(modo)?;
+    conflictos::iniciar_mezcla(&ruta_abierta(estado)?, pista, modo).map_err(|e| e.to_string())
+}
+
+pub fn estado_mezcla_en(estado: &Estado) -> Result<EstadoMezcla, String> {
+    conflictos::estado_mezcla(&ruta_abierta(estado)?).map_err(|e| e.to_string())
+}
+
+pub fn leer_conflicto_en(estado: &Estado, archivo: &str) -> Result<ArchivoEnConflicto, String> {
+    conflictos::leer_conflicto(&ruta_abierta(estado)?, archivo).map_err(|e| e.to_string())
+}
+
+pub fn resolver_con_lado_en(estado: &Estado, archivo: &str, lado: &str) -> Result<(), String> {
+    let lado = parse_lado(lado)?;
+    conflictos::resolver_con_lado(&ruta_abierta(estado)?, archivo, lado).map_err(|e| e.to_string())
+}
+
+pub fn resolver_archivo_en(estado: &Estado, archivo: &str, texto: &str) -> Result<(), String> {
+    conflictos::resolver_archivo(&ruta_abierta(estado)?, archivo, texto).map_err(|e| e.to_string())
+}
+
+pub fn terminar_mezcla_en(estado: &Estado) -> Result<String, String> {
+    conflictos::terminar_mezcla(&ruta_abierta(estado)?).map_err(|e| e.to_string())
+}
+
+pub fn abortar_mezcla_en(estado: &Estado) -> Result<(), String> {
+    conflictos::abortar_mezcla(&ruta_abierta(estado)?).map_err(|e| e.to_string())
+}
+
+/// Cambia a `destino` (falla con el error de `cambiar_pista` si hay trabajo sin
+/// guardar) y luego inicia la mezcla de `origen`. Si la mezcla falla no vuelve atrás.
+pub fn cambiar_y_mezclar_en(estado: &Estado, destino: &str, origen: &str, modo: &str) -> Result<ResultadoMezcla, String> {
+    let modo = parse_modo(modo)?;
+    let ruta = ruta_abierta(estado)?;
+    pistas::cambiar_pista(&ruta, destino).map_err(|e| e.to_string())?;
+    conflictos::iniciar_mezcla(&ruta, origen, modo).map_err(|e| e.to_string())
+}
+
+const MSG_HILO: &str = "La tarea de mezcla falló";
+
+#[tauri::command]
+pub async fn iniciar_mezcla(estado: tauri::State<'_, Estado>, pista: String, modo: String) -> Result<ResultadoMezcla, String> {
+    let modo = parse_modo(&modo)?;
+    let ruta = ruta_abierta(&estado)?;
+    tauri::async_runtime::spawn_blocking(move || conflictos::iniciar_mezcla(&ruta, &pista, modo).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("{MSG_HILO}: {e}"))?
+}
+
+#[tauri::command]
+pub fn estado_mezcla(estado: tauri::State<Estado>) -> Result<EstadoMezcla, String> {
+    estado_mezcla_en(&estado)
+}
+
+#[tauri::command]
+pub async fn leer_conflicto(estado: tauri::State<'_, Estado>, archivo: String) -> Result<ArchivoEnConflicto, String> {
+    let ruta = ruta_abierta(&estado)?;
+    tauri::async_runtime::spawn_blocking(move || conflictos::leer_conflicto(&ruta, &archivo).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("{MSG_HILO}: {e}"))?
+}
+
+#[tauri::command]
+pub async fn resolver_con_lado(estado: tauri::State<'_, Estado>, archivo: String, lado: String) -> Result<(), String> {
+    let lado = parse_lado(&lado)?;
+    let ruta = ruta_abierta(&estado)?;
+    tauri::async_runtime::spawn_blocking(move || conflictos::resolver_con_lado(&ruta, &archivo, lado).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("{MSG_HILO}: {e}"))?
+}
+
+#[tauri::command]
+pub async fn resolver_archivo(estado: tauri::State<'_, Estado>, archivo: String, texto: String) -> Result<(), String> {
+    let ruta = ruta_abierta(&estado)?;
+    tauri::async_runtime::spawn_blocking(move || conflictos::resolver_archivo(&ruta, &archivo, &texto).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("{MSG_HILO}: {e}"))?
+}
+
+#[tauri::command]
+pub async fn terminar_mezcla(estado: tauri::State<'_, Estado>) -> Result<String, String> {
+    let ruta = ruta_abierta(&estado)?;
+    tauri::async_runtime::spawn_blocking(move || conflictos::terminar_mezcla(&ruta).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("{MSG_HILO}: {e}"))?
+}
+
+#[tauri::command]
+pub async fn abortar_mezcla(estado: tauri::State<'_, Estado>) -> Result<(), String> {
+    let ruta = ruta_abierta(&estado)?;
+    tauri::async_runtime::spawn_blocking(move || conflictos::abortar_mezcla(&ruta).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| format!("{MSG_HILO}: {e}"))?
+}
+
+#[tauri::command]
+pub async fn cambiar_y_mezclar(
+    estado: tauri::State<'_, Estado>,
+    destino: String,
+    origen: String,
+    modo: String,
+) -> Result<ResultadoMezcla, String> {
+    let modo = parse_modo(&modo)?;
+    let ruta = ruta_abierta(&estado)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        pistas::cambiar_pista(&ruta, &destino).map_err(|e| e.to_string())?;
+        conflictos::iniciar_mezcla(&ruta, &origen, modo).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("{MSG_HILO}: {e}"))?
+}
+
 // --- GitLab (vía glab) ---
 
 #[tauri::command]
@@ -249,6 +388,19 @@ pub async fn listar_proyectos_gitlab() -> Result<Vec<ProyectoRemoto>, String> {
     tauri::async_runtime::spawn_blocking(|| gitlab::listar_proyectos().map_err(|e| e.to_string()))
         .await
         .map_err(|e| format!("La lista de proyectos falló: {e}"))?
+}
+
+/// Usuario y foto de GitLab de los autores `(email, nombre)` del disco abierto.
+/// Los que no se encuentran no vienen en la respuesta.
+#[tauri::command]
+pub async fn perfiles_gitlab(
+    estado: tauri::State<'_, Estado>,
+    autores: Vec<(String, String)>,
+) -> Result<Vec<gitlab::PerfilGitlab>, String> {
+    let ruta = ruta_abierta(&estado)?;
+    tauri::async_runtime::spawn_blocking(move || gitlab::perfiles_de_autores(&ruta, &autores))
+        .await
+        .map_err(|e| format!("La búsqueda de perfiles falló: {e}"))
 }
 
 /// Clona `proyecto` dentro de `carpeta` y devuelve la ruta del repo clonado.

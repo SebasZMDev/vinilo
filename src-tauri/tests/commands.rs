@@ -133,3 +133,74 @@ fn mutex_envenenado_devuelve_error() {
     let e = cargar_surcos_en(&estado, 0, Filtro::default()).unwrap_err();
     assert!(e.contains("dañado"));
 }
+
+// --- Mezclas con conflictos ---
+
+use vinilo_core::pistas::ResultadoMezcla;
+use vinilo_lib::commands::{
+    abortar_mezcla_en, cambiar_y_mezclar_en, estado_mezcla_en, iniciar_mezcla_en, resolver_archivo_en, terminar_mezcla_en,
+};
+
+fn escribir_y_guardar(d: &std::path::Path, texto: &str, msg: &str) {
+    std::fs::write(d.join("a.txt"), texto).unwrap();
+    git(d, &["add", "a.txt"]);
+    git(d, &["-c", "user.name=T", "-c", "user.email=t@x.com", "commit", "-q", "-m", msg]);
+}
+
+/// Repo en `main` con una pista `otra` que choca con `main` en a.txt.
+fn repo_con_conflicto() -> (tempfile::TempDir, Estado) {
+    let d = tempfile::tempdir().unwrap();
+    git(d.path(), &["init", "-q", "-b", "main"]);
+    escribir_y_guardar(d.path(), "base\n", "base");
+    git(d.path(), &["checkout", "-q", "-b", "otra"]);
+    escribir_y_guardar(d.path(), "de otra\n", "otra");
+    git(d.path(), &["checkout", "-q", "main"]);
+    escribir_y_guardar(d.path(), "de main\n", "main");
+    let estado = Estado::default();
+    abrir_repo_en(&estado, d.path().to_str().unwrap()).unwrap();
+    (d, estado)
+}
+
+#[test]
+fn mezcla_resolver_con_conflicto_queda_en_curso_y_se_termina() {
+    let (_d, estado) = repo_con_conflicto();
+    let r = iniciar_mezcla_en(&estado, "otra", "resolver").unwrap();
+    assert!(matches!(&r, ResultadoMezcla::EnCurso { archivos } if archivos == &vec!["a.txt".to_string()]));
+    let est = estado_mezcla_en(&estado).unwrap();
+    assert!(est.en_curso);
+    assert_eq!(est.sin_resolver, vec!["a.txt"]);
+
+    assert!(terminar_mezcla_en(&estado).unwrap_err().contains("sin resolver"));
+    resolver_archivo_en(&estado, "a.txt", "resuelto\n").unwrap();
+    let id = terminar_mezcla_en(&estado).unwrap();
+    assert!(!id.is_empty());
+    assert!(!estado_mezcla_en(&estado).unwrap().en_curso);
+}
+
+#[test]
+fn abortar_mezcla_deja_limpio() {
+    let (d, estado) = repo_con_conflicto();
+    iniciar_mezcla_en(&estado, "otra", "resolver").unwrap();
+    abortar_mezcla_en(&estado).unwrap();
+    assert!(!estado_mezcla_en(&estado).unwrap().en_curso);
+    assert_eq!(std::fs::read_to_string(d.path().join("a.txt")).unwrap().replace("\r\n", "\n"), "de main\n");
+}
+
+#[test]
+fn modo_de_mezcla_invalido_da_error() {
+    let (_d, estado) = repo_con_conflicto();
+    let e = iniciar_mezcla_en(&estado, "otra", "loca").unwrap_err();
+    assert!(e.contains("Modo de mezcla no válido"));
+    assert!(!estado_mezcla_en(&estado).unwrap().en_curso);
+}
+
+#[test]
+fn cambiar_y_mezclar_con_trabajo_sin_guardar_no_inicia_mezcla() {
+    let (d, estado) = repo_con_conflicto();
+    // Cambio sin guardar en a.txt: cambiar a `otra` chocaría.
+    std::fs::write(d.path().join("a.txt"), "sucio\n").unwrap();
+    let esperado = vinilo_lib::commands::cambiar_pista_en(&estado, "otra").unwrap_err();
+    let e = cambiar_y_mezclar_en(&estado, "otra", "main", "resolver").unwrap_err();
+    assert_eq!(e, esperado);
+    assert!(!estado_mezcla_en(&estado).unwrap().en_curso);
+}
