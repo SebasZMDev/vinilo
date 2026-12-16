@@ -8,6 +8,7 @@ use vinilo_core::detail::DetalleSurco;
 use vinilo_core::fetch::{ResultadoFetch, traer_lo_nuevo as fetch_repos};
 use vinilo_core::filter::Filtro;
 use vinilo_core::graph::{Fila, disponer};
+use vinilo_core::pistas::{self, ResultadoMezcla};
 use vinilo_core::repo::{Disco, Pista, Surco, abrir};
 
 /// Cantidad de surcos por tanda.
@@ -142,4 +143,48 @@ pub async fn traer_lo_nuevo(rutas: Vec<String>) -> Result<Vec<ResultadoFetch>, S
     tauri::async_runtime::spawn_blocking(move || fetch_repos(&rutas))
         .await
         .map_err(|e| format!("La tarea de traer lo nuevo falló: {e}"))
+}
+
+fn ruta_abierta(estado: &Estado) -> Result<PathBuf, String> {
+    let g = estado
+        .0
+        .lock()
+        .map_err(|_| "El estado interno de Vinilo quedó dañado; vuelve a abrir el repositorio".to_string())?;
+    g.clone().ok_or_else(|| SIN_DISCO.to_string())
+}
+
+pub fn crear_pista_en(estado: &Estado, nombre: &str, desde: Option<&str>, cambiar: bool) -> Result<(), String> {
+    pistas::crear_pista(&ruta_abierta(estado)?, nombre, desde, cambiar).map_err(|e| e.to_string())
+}
+
+pub fn cambiar_pista_en(estado: &Estado, nombre: &str) -> Result<(), String> {
+    pistas::cambiar_pista(&ruta_abierta(estado)?, nombre).map_err(|e| e.to_string())
+}
+
+pub fn borrar_pista_en(estado: &Estado, nombre: &str) -> Result<(), String> {
+    pistas::borrar_pista(&ruta_abierta(estado)?, nombre).map_err(|e| e.to_string())
+}
+
+pub fn mezclar_pista_en(estado: &Estado, pista: &str) -> Result<ResultadoMezcla, String> {
+    pistas::mezclar(&ruta_abierta(estado)?, pista).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn crear_pista(estado: tauri::State<Estado>, nombre: String, desde: Option<String>, cambiar: bool) -> Result<(), String> {
+    crear_pista_en(&estado, &nombre, desde.as_deref(), cambiar)
+}
+
+#[tauri::command]
+pub fn cambiar_pista(estado: tauri::State<Estado>, nombre: String) -> Result<(), String> {
+    cambiar_pista_en(&estado, &nombre)
+}
+
+#[tauri::command]
+pub fn borrar_pista(estado: tauri::State<Estado>, nombre: String) -> Result<(), String> {
+    borrar_pista_en(&estado, &nombre)
+}
+
+#[tauri::command]
+pub fn mezclar_pista(estado: tauri::State<Estado>, pista: String) -> Result<ResultadoMezcla, String> {
+    mezclar_pista_en(&estado, &pista)
 }
