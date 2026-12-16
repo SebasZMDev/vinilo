@@ -9,6 +9,7 @@ use vinilo_core::fetch::{ResultadoFetch, traer_lo_nuevo as fetch_repos};
 use vinilo_core::filter::Filtro;
 use vinilo_core::graph::{Fila, disponer};
 use vinilo_core::mesa::{self, CambioArchivo};
+use vinilo_core::pistas::{self, ResultadoMezcla};
 use vinilo_core::repo::{Disco, Pista, Surco, abrir};
 
 /// Cantidad de surcos por tanda.
@@ -195,4 +196,40 @@ pub fn diff_mesa(estado: tauri::State<Estado>, archivo: String, preparado: bool)
 #[tauri::command]
 pub fn hacer_surco(estado: tauri::State<Estado>, mensaje: String) -> Result<String, String> {
     hacer_surco_en(&estado, &mensaje)
+}
+
+pub fn crear_pista_en(estado: &Estado, nombre: &str, desde: Option<&str>, cambiar: bool) -> Result<(), String> {
+    pistas::crear_pista(&ruta_abierta(estado)?, nombre, desde, cambiar).map_err(|e| e.to_string())
+}
+
+pub fn cambiar_pista_en(estado: &Estado, nombre: &str) -> Result<(), String> {
+    pistas::cambiar_pista(&ruta_abierta(estado)?, nombre).map_err(|e| e.to_string())
+}
+
+pub fn borrar_pista_en(estado: &Estado, nombre: &str) -> Result<(), String> {
+    pistas::borrar_pista(&ruta_abierta(estado)?, nombre).map_err(|e| e.to_string())
+}
+
+pub fn mezclar_pista_en(estado: &Estado, pista: &str) -> Result<ResultadoMezcla, String> {
+    pistas::mezclar(&ruta_abierta(estado)?, pista).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn crear_pista(estado: tauri::State<Estado>, nombre: String, desde: Option<String>, cambiar: bool) -> Result<(), String> {
+    crear_pista_en(&estado, &nombre, desde.as_deref(), cambiar)
+}
+
+#[tauri::command]
+pub fn cambiar_pista(estado: tauri::State<Estado>, nombre: String) -> Result<(), String> {
+    cambiar_pista_en(&estado, &nombre)
+}
+
+#[tauri::command]
+pub fn borrar_pista(estado: tauri::State<Estado>, nombre: String) -> Result<(), String> {
+    borrar_pista_en(&estado, &nombre)
+}
+
+#[tauri::command]
+pub fn mezclar_pista(estado: tauri::State<Estado>, pista: String) -> Result<ResultadoMezcla, String> {
+    mezclar_pista_en(&estado, &pista)
 }

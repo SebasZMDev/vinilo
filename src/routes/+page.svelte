@@ -5,6 +5,7 @@
 	import Filtros from '$lib/Filtros.svelte';
 	import DetalleSurco from '$lib/DetalleSurco.svelte';
 	import MesaTrabajo from '$lib/MesaTrabajo.svelte';
+	import AccionesPista from '$lib/AccionesPista.svelte';
 	import {
 		abrirRepo,
 		buscarRepos,
@@ -233,8 +234,9 @@
 		}
 	}
 
-	/** Tras un surco nuevo: refresca el grafo conservando el filtro. */
-	async function surcoHecho() {
+	/** Tras crear/cambiar/borrar/mezclar: refresca pistas y grafo conservando el filtro. */
+	async function refrescarTrasPista() {
+		if (activo === null) return;
 		reiniciarLista();
 		const mia = epoca;
 		try {
@@ -242,6 +244,7 @@
 		} catch (e) {
 			fallo('No pude refrescar las pistas', e);
 		}
+		if (pista !== null && !pistas.some((p) => p.nombre === pista)) pista = null;
 		await primeraTanda();
 	}
 
@@ -266,9 +269,7 @@
 		<button class="mesa" disabled={activo === null} onclick={() => (verMesa = !verMesa)}>
 			{verMesa ? 'Ver detalle' : 'Mesa de trabajo'}
 		</button>
-		<button class="mezclar" disabled title="Mezclar pistas llegará en una versión futura">
-			Mezclar · próximamente
-		</button>
+		<AccionesPista {pistas} deshabilitado={activo === null} cambio={refrescarTrasPista} />
 	</header>
 
 	{#if avisos.length > 0}
@@ -321,7 +322,7 @@
 			</section>
 			<section class="detalle">
 				{#if verMesa && activo !== null}
-					{#key activo}<MesaTrabajo alHacerSurco={surcoHecho} />{/key}
+					{#key activo}<MesaTrabajo alHacerSurco={refrescarTrasPista} />{/key}
 				{:else}
 					<DetalleSurco surco={surcoSeleccionado} {detalle} cargando={cargandoDetalle} />
 				{/if}
@@ -369,15 +370,6 @@
 		letter-spacing: 0.2em;
 		text-transform: uppercase;
 		color: var(--cian);
-	}
-	.mezclar {
-		background: none;
-		border: 1px dashed var(--surco);
-		color: var(--humo);
-		border-radius: 6px;
-		padding: 5px 10px;
-		font-size: 12px;
-		cursor: not-allowed;
 	}
 	.mesa {
 		background: none;

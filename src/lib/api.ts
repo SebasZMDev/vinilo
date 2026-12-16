@@ -111,3 +111,13 @@ export const prepararArchivos = (archivos: string[]) => llamar<void>('preparar_a
 export const quitarPreparados = (archivos: string[]) => llamar<void>('quitar_preparados', { archivos });
 export const diffMesa = (archivo: string, preparado: boolean) => llamar<string>('diff_mesa', { archivo, preparado });
 export const hacerSurco = (mensaje: string) => llamar<string>('hacer_surco', { mensaje });
+export type ResultadoMezcla =
+	| { estado: 'mezclada' }
+	| { estado: 'ya_al_dia' }
+	| { estado: 'conflicto'; archivos: string[] };
+
+export const crearPista = (nombre: string, desde: string | null, cambiar: boolean) =>
+	llamar<void>('crear_pista', { nombre, desde, cambiar });
+export const cambiarPista = (nombre: string) => llamar<void>('cambiar_pista', { nombre });
+export const borrarPista = (nombre: string) => llamar<void>('borrar_pista', { nombre });
+export const mezclarPista = (pista: string) => llamar<ResultadoMezcla>('mezclar_pista', { pista });

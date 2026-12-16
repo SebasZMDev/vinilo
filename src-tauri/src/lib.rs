@@ -18,6 +18,10 @@ pub fn run() {
             commands::quitar_preparados,
             commands::diff_mesa,
             commands::hacer_surco,
+            commands::crear_pista,
+            commands::cambiar_pista,
+            commands::borrar_pista,
+            commands::mezclar_pista,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
