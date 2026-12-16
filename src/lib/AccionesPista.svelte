@@ -94,6 +94,8 @@
 		{/each}
 	</div>
 
+	{#if abierta !== null || mensaje}
+	<div class="flotante">
 	{#if abierta !== null}
 		<div class="fila">
 			{#if abierta === 'crear'}
@@ -132,13 +134,29 @@
 			<button onclick={() => (mensaje = null)} aria-label="Descartar">×</button>
 		</div>
 	{/if}
+	</div>
+	{/if}
 </div>
 
 <style>
 	.acciones {
+		position: relative;
+	}
+	/* Panel flotante bajo los botones: no cambia el alto del encabezado. */
+	.flotante {
+		position: absolute;
+		top: calc(100% + 8px);
+		right: 0;
+		z-index: 20;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+		min-width: 320px;
+		max-width: min(560px, 90vw);
+		padding: 8px 10px;
+		background: var(--funda);
+		border: 1px solid var(--laton);
+		border-radius: 4px;
 	}
 	.fila {
 		display: flex;

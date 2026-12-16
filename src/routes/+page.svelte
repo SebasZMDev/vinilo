@@ -105,19 +105,31 @@
 	}
 
 	/** El backend devuelve lo acumulado 0..desde+tanda con un solo layout: se reemplaza, no se concatena. */
-	async function pedirMas() {
+	const ESPERAS_REINTENTO = [2000, 4000, 8000];
+
+	async function pedirMas(intento = 0) {
 		if (cargando || !cargado || activo === null) return;
 		const mia = epoca;
 		cargando = true;
+		let reintentar = false;
 		try {
 			const r = await cargarSurcos(surcos.length, { autor, pista });
 			if (mia !== epoca) return;
 			surcos = r.surcos;
 			filas = r.filas;
 		} catch (e) {
-			if (mia === epoca) fallo('No pude traer más surcos', e);
+			if (mia === epoca) {
+				if (intento === 0 || intento >= ESPERAS_REINTENTO.length) fallo('No pude traer más surcos', e);
+				reintentar = intento < ESPERAS_REINTENTO.length;
+			}
 		} finally {
 			if (mia === epoca) cargando = false;
+		}
+		// Si cambió el repo o el filtro (epoca distinta), no se reintenta.
+		if (reintentar) {
+			setTimeout(() => {
+				if (mia === epoca) void pedirMas(intento + 1);
+			}, ESPERAS_REINTENTO[intento]);
 		}
 	}
 
@@ -313,7 +325,7 @@
 					</div>
 				{:else}
 					{#key claveGrafo}
-						<GrafoDisco {surcos} {filas} {seleccionado} {cargando} {seleccionar} {pedirMas} />
+						<GrafoDisco {surcos} {filas} {seleccionado} {cargando} {seleccionar} pedirMas={() => pedirMas()} />
 					{/key}
 					{#if !cargado}
 						<div class="cargando">Poniendo la aguja…</div>
