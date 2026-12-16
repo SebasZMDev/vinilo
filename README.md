@@ -2,7 +2,7 @@
 
 Visor Git local para escritorio, con lenguaje de disquería: el historial es un **disco**, cada rama es una **pista** y cada commit es un **surco**.
 
-## Qué hace la v1
+## Qué hace (v1 a v3)
 
 - Ver el grafo del disco (pistas y surcos, también mezclas con varios padres).
 - Filtrar por persona y por pista.
@@ -33,6 +33,7 @@ npm test
 
 ## Hoja de ruta
 
-- v1: visor (esta versión).
-- v2: commit (preparar y crear surcos).
-- v3: mezclar y resolver conflictos.
+- v1: visor (grafo, filtros, detalle, traer lo nuevo).
+- v2: mesa de trabajo (preparar y hacer surcos).
+- v3: pistas (crear, cambiar, borrar) y mezclar; si hay conflicto se aborta y se avisa.
+- v4 en adelante: ver `docs/hoja-de-ruta-gitkraken.md` (conflictos, stash, push/pull, deshacer...).
