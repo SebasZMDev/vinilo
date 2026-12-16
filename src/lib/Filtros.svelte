@@ -37,7 +37,7 @@
 			disabled={deshabilitado}
 			onchange={(e) => cambiarPista(vacioANulo(e.currentTarget.value))}
 		>
-			<option value="">Pista actual</option>
+			<option value="">Todas las pistas</option>
 			{#each pistas as p (p.nombre)}
 				<option value={p.nombre}>{p.nombre}{p.remota ? ' (remota)' : ''}{p.actual ? ' ●' : ''}</option>
 			{/each}

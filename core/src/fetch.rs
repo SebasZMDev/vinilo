@@ -166,3 +166,31 @@ fn resumir(err: &str) -> String {
         format!("No se pudo traer lo nuevo: {corta}")
     }
 }
+
+#[cfg(test)]
+mod pruebas_tiempo {
+    use super::*;
+    use std::net::TcpListener;
+
+    /// Un remoto que acepta la conexión y nunca responde: el fetch debe cortarse por tiempo.
+    #[test]
+    fn remoto_colgado_se_corta_por_tiempo() {
+        let servidor = TcpListener::bind("127.0.0.1:0").unwrap();
+        let puerto = servidor.local_addr().unwrap().port();
+        let _guardia = std::thread::spawn(move || {
+            let _conexion = servidor.accept(); // la mantiene abierta sin responder
+            std::thread::sleep(Duration::from_secs(10));
+        });
+        let d = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            assert!(Command::new("git").args(args).current_dir(d.path()).status().unwrap().success());
+        };
+        git(&["init", "-q"]);
+        git(&["remote", "add", "origen", &format!("git://127.0.0.1:{puerto}/x.git")]);
+        let inicio = Instant::now();
+        let r = traer_uno(d.path(), Duration::from_secs(2));
+        assert!(!r.ok);
+        assert!(r.mensaje.contains("tiempo"), "mensaje inesperado: {}", r.mensaje);
+        assert!(inicio.elapsed() < Duration::from_secs(8), "tardó demasiado en cortar");
+    }
+}

@@ -11,7 +11,7 @@ const DESCONOCIDO: &str = "Desconocido";
 pub struct Filtro {
     /// Nombre de la persona; "Desconocido" corresponde a autores sin nombre.
     pub autor: Option<String>,
-    /// Nombre de la pista (rama local o remota); `None` = desde HEAD.
+    /// Nombre de la pista (rama local o remota); `None` = todo el disco (HEAD y todas las pistas).
     pub pista: Option<String>,
 }
 
@@ -36,23 +36,33 @@ impl Disco {
     /// Surcos que cumplen el filtro, más nuevo primero. La paginación
     /// (`desde`, `cantidad`) se aplica sobre el resultado ya filtrado.
     pub fn surcos_filtrados(&self, f: &Filtro, desde: usize, cantidad: usize) -> Result<Vec<Surco>, ViniloError> {
-        let punta = match &f.pista {
+        let puntas = match &f.pista {
             Some(nombre) => {
                 let pista = self
                     .pistas()?
                     .into_iter()
                     .find(|p| &p.nombre == nombre)
                     .ok_or_else(|| ViniloError::PistaNoExiste(nombre.clone()))?;
-                gix::ObjectId::from_hex(pista.punta.as_bytes()).map_err(git_err)?
+                vec![gix::ObjectId::from_hex(pista.punta.as_bytes()).map_err(git_err)?]
             }
-            None => match self.repo.head_id() {
-                Ok(id) => id.detach(),
-                Err(_) => return Ok(Vec::new()), // repo sin commits
-            },
+            // Sin filtro: todo el disco, o sea HEAD y la punta de cada pista.
+            None => {
+                let mut puntas = Vec::new();
+                if let Ok(id) = self.repo.head_id() {
+                    puntas.push(id.detach());
+                }
+                for p in self.pistas()? {
+                    puntas.push(gix::ObjectId::from_hex(p.punta.as_bytes()).map_err(git_err)?);
+                }
+                if puntas.is_empty() {
+                    return Ok(Vec::new()); // repo sin commits
+                }
+                puntas
+            }
         };
         let mut out = Vec::new();
         let mut vistos = 0usize;
-        for info in self.recorrido(vec![punta])? {
+        for info in self.recorrido(puntas)? {
             if out.len() >= cantidad {
                 break;
             }

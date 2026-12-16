@@ -20,6 +20,7 @@
 	let cargando = $state(false);
 	let ocupado = $state(false);
 	let error = $state<string | null>(null);
+	let hecho = $state<string | null>(null);
 	let mensaje = $state('');
 	let abierto = $state<{ ruta: string; preparado: boolean } | null>(null);
 	let diff = $state('');
@@ -85,12 +86,14 @@
 		ocupado = true;
 		try {
 			const id = await hacerSurco(mensaje);
+			hecho = `Surco ${id.slice(0, 7)} hecho.`;
 			mensaje = '';
 			abierto = null;
 			diff = '';
 			error = null;
 			alHacerSurco(id);
 		} catch (e) {
+			hecho = null;
 			error = mensajeDeError(e);
 		}
 		ocupado = false;
@@ -189,11 +192,14 @@
 		>
 			{#if error}
 				<p class="error" role="alert">{error}</p>
+			{:else if hecho}
+				<p class="hecho" role="status">{hecho}</p>
 			{/if}
 			<textarea
 				rows="3"
 				placeholder="Mensaje del surco (qué cambia y por qué)"
 				bind:value={mensaje}
+				oninput={() => (hecho = null)}
 				disabled={ocupado}
 			></textarea>
 			<button class="hacer" type="submit" disabled={ocupado || preparados.length === 0 || mensaje.trim() === ''}>
@@ -357,5 +363,10 @@
 		border-radius: 6px;
 		font-size: 13px;
 		overflow-wrap: anywhere;
+	}
+	.hecho {
+		margin: 0;
+		font-size: 12px;
+		color: var(--verde);
 	}
 </style>
