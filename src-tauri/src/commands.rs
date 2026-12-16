@@ -8,6 +8,7 @@ use vinilo_core::detail::DetalleSurco;
 use vinilo_core::fetch::{ResultadoFetch, traer_lo_nuevo as fetch_repos};
 use vinilo_core::filter::Filtro;
 use vinilo_core::graph::{Fila, disponer};
+use vinilo_core::mesa::{self, CambioArchivo};
 use vinilo_core::repo::{Disco, Pista, Surco, abrir};
 
 /// Cantidad de surcos por tanda.
@@ -142,4 +143,56 @@ pub async fn traer_lo_nuevo(rutas: Vec<String>) -> Result<Vec<ResultadoFetch>, S
     tauri::async_runtime::spawn_blocking(move || fetch_repos(&rutas))
         .await
         .map_err(|e| format!("La tarea de traer lo nuevo falló: {e}"))
+}
+
+// --- Mesa de trabajo (v2): preparar y hacer surco ---
+
+fn ruta_abierta(estado: &Estado) -> Result<PathBuf, String> {
+    let g = estado.0.lock().map_err(|_| "El estado interno de Vinilo quedó dañado; vuelve a abrir el repositorio".to_string())?;
+    g.clone().ok_or_else(|| SIN_DISCO.to_string())
+}
+
+pub fn estado_mesa_en(estado: &Estado) -> Result<Vec<CambioArchivo>, String> {
+    mesa::estado(&ruta_abierta(estado)?).map_err(|e| e.to_string())
+}
+
+pub fn preparar_archivos_en(estado: &Estado, archivos: &[String]) -> Result<(), String> {
+    mesa::preparar(&ruta_abierta(estado)?, archivos).map_err(|e| e.to_string())
+}
+
+pub fn quitar_preparados_en(estado: &Estado, archivos: &[String]) -> Result<(), String> {
+    mesa::quitar_de_preparados(&ruta_abierta(estado)?, archivos).map_err(|e| e.to_string())
+}
+
+pub fn diff_mesa_en(estado: &Estado, archivo: &str, preparado: bool) -> Result<String, String> {
+    mesa::diff_archivo(&ruta_abierta(estado)?, archivo, preparado).map_err(|e| e.to_string())
+}
+
+pub fn hacer_surco_en(estado: &Estado, mensaje: &str) -> Result<String, String> {
+    mesa::hacer_surco(&ruta_abierta(estado)?, mensaje).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn estado_mesa(estado: tauri::State<Estado>) -> Result<Vec<CambioArchivo>, String> {
+    estado_mesa_en(&estado)
+}
+
+#[tauri::command]
+pub fn preparar_archivos(estado: tauri::State<Estado>, archivos: Vec<String>) -> Result<(), String> {
+    preparar_archivos_en(&estado, &archivos)
+}
+
+#[tauri::command]
+pub fn quitar_preparados(estado: tauri::State<Estado>, archivos: Vec<String>) -> Result<(), String> {
+    quitar_preparados_en(&estado, &archivos)
+}
+
+#[tauri::command]
+pub fn diff_mesa(estado: tauri::State<Estado>, archivo: String, preparado: bool) -> Result<String, String> {
+    diff_mesa_en(&estado, &archivo, preparado)
+}
+
+#[tauri::command]
+pub fn hacer_surco(estado: tauri::State<Estado>, mensaje: String) -> Result<String, String> {
+    hacer_surco_en(&estado, &mensaje)
 }
