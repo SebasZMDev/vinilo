@@ -3,6 +3,7 @@ pub mod fetch;
 pub mod filter;
 pub mod git_cmd;
 pub mod graph;
+pub mod mesa;
 pub mod repo;
 
 /// Versión del núcleo de Vinilo.
