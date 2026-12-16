@@ -1,39 +1,60 @@
 # Vinilo
 
-Visor Git local para escritorio, con lenguaje de disquería: el historial es un **disco**, cada rama es una **pista** y cada commit es un **surco**.
+Cliente Git local para escritorio. Lee y escribe en tus repositorios con el `git` de tu sistema, sin cuentas, sin tokens y sin nube.
 
-## Qué hace (v1 a v3)
+El historial es un **disco**, cada rama es una **pista** y cada commit es un **surco**.
 
-- Ver el grafo del disco (pistas y surcos, también mezclas con varios padres).
-- Filtrar por persona y por pista.
-- Abrir el detalle de un surco: autor, fecha, mensaje y archivos tocados.
-- Traer lo nuevo (fetch) de varios repos a la vez; si uno falla, los demás siguen.
+## Por qué existe
 
-## Principio
+Los clientes con interfaz suelen cobrar por repositorios privados o exigir una cuenta. Vinilo es local: abres una carpeta y trabajas. No hace llamadas de red propias ni guarda credenciales.
 
-Todo es local y sin tokens ni cuentas: Vinilo no hace llamadas de red propias ni guarda credenciales. Para traer lo nuevo usa el `git` de tu sistema.
+## Qué hace hoy (v1 a v3)
 
-## Cómo correrlo
+**Ver el disco**
+- Grafo de surcos y pistas, con mezclas de varios padres, que sigue fluido en historiales grandes.
+- Filtros por persona y por pista.
+- Detalle de un surco: autor, fecha, mensaje, archivos tocados y diff.
+- Traer lo nuevo (fetch) de varios repositorios a la vez; si uno falla, los demás siguen.
+
+**Trabajar**
+- Mesa de trabajo: ver cambios, prepararlos o quitarlos, revisar el diff y hacer un surco con su mensaje.
+- Pistas: crear, cambiar y borrar. Borrar solo funciona si la pista ya está mezclada.
+- Mezclar una pista en la actual. Si hay conflicto, Vinilo aborta la mezcla, deja el repositorio como estaba y lista los archivos en conflicto.
+
+**Límites a propósito:** no usa `--force`, `reset --hard` ni `clean`, y no descarta cambios tuyos.
+
+## Cómo compilarlo y correrlo
 
 Necesitas Node, Rust y Git instalados.
 
 ```
 npm install
-npm run tauri dev
+npm run tauri dev      # ventana de desarrollo
+npm run tauri build    # ejecutable e instaladores
 ```
 
-Para generar el instalador: `npm run tauri build`.
+Después de `tauri build` quedan:
 
-## Cómo probar
+- `target\release\vinilo.exe`: se abre directo, sin instalar.
+- `target\release\bundle\nsis\vinilo_0.1.0_x64-setup.exe` y `bundle\msi\`: instaladores.
+
+No abras el `.exe` mientras `tauri build` empaqueta: falla con «archivo en uso» (error 32).
+
+## Cómo probarlo
 
 ```
 cargo test --workspace
+npm run check
 npm test
 ```
 
-## Hoja de ruta
+Para probar la interfaz a mano, sigue `docs/pruebas-manuales.md`.
 
-- v1: visor (grafo, filtros, detalle, traer lo nuevo).
-- v2: mesa de trabajo (preparar y hacer surcos).
-- v3: pistas (crear, cambiar, borrar) y mezclar; si hay conflicto se aborta y se avisa.
-- v4 en adelante: ver `docs/hoja-de-ruta-gitkraken.md` (conflictos, stash, push/pull, deshacer...).
+## Qué viene (v4)
+
+Propuesto, aún sin implementar (`docs/superpowers/plans/2026-12-16-vinilo-v4.md`):
+
+- Guardar a un lado (stash), para cambiar de pista con trabajo a medias.
+- Resolver conflictos con tres paneles, en vez de solo abortar.
+
+Más adelante, según `docs/hoja-de-ruta-gitkraken.md`: push y pull, deshacer, preparar por trozo, buscar surcos por texto.
