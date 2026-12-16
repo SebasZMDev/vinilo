@@ -144,6 +144,16 @@ export async function simular(cmd: string, args: Record<string, unknown> = {}): 
 				ok: i % 2 === 0,
 				mensaje: i % 2 === 0 ? 'Al día' : 'Este repositorio no tiene remoto configurado.'
 			})) satisfies ResultadoFetch[];
+		case 'crear_pista':
+		case 'cambiar_pista':
+		case 'borrar_pista':
+			return null;
+		case 'mezclar_pista': {
+			const p = args.pista as string;
+			if (p.includes('conflicto')) return { estado: 'conflicto', archivos: ['src/lib/grafo.ts', 'README.md'] };
+			if (p.includes('al-dia')) return { estado: 'ya_al_dia' };
+			return { estado: 'mezclada' };
+		}
 		default:
 			throw new Error(`Comando simulado desconocido: ${cmd}`);
 	}

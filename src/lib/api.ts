@@ -95,3 +95,14 @@ export function mensajeDeError(e: unknown): string {
 	if (e instanceof Error) return e.message;
 	return 'Algo salió mal y no hay más detalle.';
 }
+
+export type ResultadoMezcla =
+	| { estado: 'mezclada' }
+	| { estado: 'ya_al_dia' }
+	| { estado: 'conflicto'; archivos: string[] };
+
+export const crearPista = (nombre: string, desde: string | null, cambiar: boolean) =>
+	llamar<void>('crear_pista', { nombre, desde, cambiar });
+export const cambiarPista = (nombre: string) => llamar<void>('cambiar_pista', { nombre });
+export const borrarPista = (nombre: string) => llamar<void>('borrar_pista', { nombre });
+export const mezclarPista = (pista: string) => llamar<ResultadoMezcla>('mezclar_pista', { pista });

@@ -1,0 +1,211 @@
+<script lang="ts">
+	import { borrarPista, cambiarPista, crearPista, mensajeDeError, mezclarPista, type Pista } from './api';
+
+	interface Props {
+		pistas: Pista[];
+		deshabilitado?: boolean;
+		/** Se llama tras cada acción para refrescar pistas y grafo. */
+		cambio: () => void | Promise<void>;
+	}
+	let { pistas, deshabilitado = false, cambio }: Props = $props();
+
+	type Accion = 'crear' | 'cambiar' | 'borrar' | 'mezclar';
+	const BOTONES: [Accion, string][] = [
+		['crear', 'Nueva pista'],
+		['cambiar', 'Cambiar'],
+		['borrar', 'Borrar'],
+		['mezclar', 'Mezclar']
+	];
+
+	let abierta = $state<Accion | null>(null);
+	let nombre = $state('');
+	let elegida = $state('');
+	let cambiarAlCrear = $state(true);
+	let ocupado = $state(false);
+	let confirmando = $state(false);
+	let mensaje = $state<{ tipo: 'ok' | 'aviso' | 'error'; texto: string } | null>(null);
+
+	const actual = $derived(pistas.find((p) => !p.remota && p.actual)?.nombre ?? null);
+	const otras = $derived(pistas.filter((p) => !p.remota && !p.actual));
+
+	function abrir(a: Accion) {
+		abierta = abierta === a ? null : a;
+		confirmando = false;
+		nombre = '';
+		elegida = '';
+	}
+
+	async function ejecutar(f: () => Promise<{ tipo: 'ok' | 'aviso'; texto: string }>) {
+		ocupado = true;
+		mensaje = null;
+		try {
+			mensaje = await f();
+			abierta = null;
+		} catch (e) {
+			mensaje = { tipo: 'error', texto: mensajeDeError(e) };
+		} finally {
+			ocupado = false;
+			confirmando = false;
+		}
+		await cambio();
+	}
+
+	const crear = () =>
+		ejecutar(async () => {
+			const n = nombre.trim();
+			await crearPista(n, null, cambiarAlCrear);
+			return { tipo: 'ok', texto: cambiarAlCrear ? `Pista «${n}» creada y activa.` : `Pista «${n}» creada.` };
+		});
+
+	const cambiar = () =>
+		ejecutar(async () => {
+			await cambiarPista(elegida);
+			return { tipo: 'ok', texto: `Ahora estás en «${elegida}».` };
+		});
+
+	const borrar = () =>
+		ejecutar(async () => {
+			await borrarPista(elegida);
+			return { tipo: 'ok', texto: `Pista «${elegida}» borrada.` };
+		});
+
+	const mezclar = () =>
+		ejecutar(async () => {
+			const r = await mezclarPista(elegida);
+			if (r.estado === 'conflicto')
+				return {
+					tipo: 'aviso',
+					texto: `Conflicto al mezclar «${elegida}» en «${actual}» (${r.archivos.join(', ')}). No se cambió nada; resolver conflictos llegará en una versión futura.`
+				};
+			return {
+				tipo: 'ok',
+				texto:
+					r.estado === 'ya_al_dia'
+						? `«${actual}» ya tenía todo lo de «${elegida}».`
+						: `«${elegida}» mezclada en «${actual}».`
+			};
+		});
+</script>
+
+<div class="acciones">
+	<div class="fila">
+		{#each BOTONES as [a, t] (a)}
+			<button class:on={abierta === a} disabled={deshabilitado || ocupado} onclick={() => abrir(a)}>{t}</button>
+		{/each}
+	</div>
+
+	{#if abierta !== null}
+		<div class="fila">
+			{#if abierta === 'crear'}
+				<input placeholder="nombre-de-la-pista" bind:value={nombre} />
+				<label class="chico"><input type="checkbox" bind:checked={cambiarAlCrear} /> pasarme a ella</label>
+				<button class="ir" disabled={ocupado || nombre.trim() === ''} onclick={crear}>Crear</button>
+			{:else}
+				<select bind:value={elegida} onchange={() => (confirmando = false)}>
+					<option value="">Elige una pista…</option>
+					{#each otras as p (p.nombre)}
+						<option value={p.nombre}>{p.nombre}</option>
+					{/each}
+				</select>
+				{#if abierta === 'cambiar'}
+					<button class="ir" disabled={ocupado || elegida === ''} onclick={cambiar}>Cambiar</button>
+				{:else if confirmando}
+					<span class="pregunta">
+						{abierta === 'borrar'
+							? `¿Borrar «${elegida}»? Solo si ya está mezclada.`
+							: `¿Mezclar «${elegida}» en «${actual}»?`}
+					</span>
+					<button class="ir" disabled={ocupado} onclick={abierta === 'borrar' ? borrar : mezclar}>Sí</button>
+					<button disabled={ocupado} onclick={() => (confirmando = false)}>No</button>
+				{:else}
+					<button class="ir" disabled={elegida === ''} onclick={() => (confirmando = true)}>
+						{abierta === 'borrar' ? 'Borrar…' : 'Mezclar…'}
+					</button>
+				{/if}
+			{/if}
+		</div>
+	{/if}
+
+	{#if mensaje}
+		<div class="msg {mensaje.tipo}" role="status">
+			<span>{mensaje.texto}</span>
+			<button onclick={() => (mensaje = null)} aria-label="Descartar">×</button>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.acciones {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.fila {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	button,
+	input:not([type='checkbox']),
+	select {
+		background: var(--vinilo);
+		color: var(--crema);
+		border: 1px solid var(--surco);
+		border-radius: 6px;
+		padding: 4px 9px;
+		font-size: 12px;
+	}
+	button {
+		cursor: pointer;
+	}
+	button:hover:not(:disabled),
+	button.on {
+		border-color: var(--laton);
+	}
+	button:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.ir {
+		border-color: var(--cian);
+		color: var(--cian);
+	}
+	.chico,
+	.pregunta {
+		font-family: var(--fuente-mono);
+		font-size: 11px;
+		color: var(--humo);
+	}
+	.pregunta {
+		color: var(--crema);
+	}
+	.msg {
+		display: flex;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 5px 9px;
+		border-radius: 6px;
+		font-size: 12px;
+		max-width: 520px;
+		overflow-wrap: anywhere;
+		border: 1px solid var(--surco);
+	}
+	.msg.ok {
+		border-color: var(--cian);
+	}
+	.msg.aviso {
+		border-color: var(--laton);
+	}
+	.msg.error {
+		border-color: var(--burdeos);
+		background: rgba(181, 72, 63, 0.18);
+	}
+	.msg button {
+		border: 0;
+		background: none;
+		padding: 0 2px;
+		font-size: 16px;
+		line-height: 1;
+	}
+</style>

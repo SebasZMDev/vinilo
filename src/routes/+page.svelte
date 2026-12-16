@@ -4,6 +4,7 @@
 	import PanelRepos from '$lib/PanelRepos.svelte';
 	import Filtros from '$lib/Filtros.svelte';
 	import DetalleSurco from '$lib/DetalleSurco.svelte';
+	import AccionesPista from '$lib/AccionesPista.svelte';
 	import {
 		abrirRepo,
 		buscarRepos,
@@ -231,6 +232,20 @@
 		}
 	}
 
+	/** Tras crear/cambiar/borrar/mezclar: refresca pistas y grafo conservando el filtro. */
+	async function refrescarTrasPista() {
+		if (activo === null) return;
+		reiniciarLista();
+		const mia = epoca;
+		try {
+			await cargarMetadatos(mia);
+		} catch (e) {
+			fallo('No pude refrescar las pistas', e);
+		}
+		if (pista !== null && !pistas.some((p) => p.nombre === pista)) pista = null;
+		await primeraTanda();
+	}
+
 	const hayFiltro = $derived(autor !== null || pista !== null);
 </script>
 
@@ -249,9 +264,7 @@
 			cambiarAutor={(a) => cambiarFiltro(a, pista)}
 			cambiarPista={(p) => cambiarFiltro(autor, p)}
 		/>
-		<button class="mezclar" disabled title="Mezclar pistas llegará en una versión futura">
-			Mezclar · próximamente
-		</button>
+		<AccionesPista {pistas} deshabilitado={activo === null} cambio={refrescarTrasPista} />
 	</header>
 
 	{#if avisos.length > 0}
@@ -348,15 +361,6 @@
 		letter-spacing: 0.2em;
 		text-transform: uppercase;
 		color: var(--cian);
-	}
-	.mezclar {
-		background: none;
-		border: 1px dashed var(--surco);
-		color: var(--humo);
-		border-radius: 6px;
-		padding: 5px 10px;
-		font-size: 12px;
-		cursor: not-allowed;
 	}
 	.avisos {
 		display: flex;
