@@ -24,6 +24,7 @@ Pasos:
    de mi usuario (sin tocar el PATH del sistema ni recortar lo que ya tiene).
 5. Comprueba con `vinilo-cli gitlab estado` (debe decir "glab_listo": true) y
    `vinilo-cli gitlab listar`.
+   Si da false o 503, el GitLab del trabajo puede requerir la red interna o VPN: avísame.
 6. Pregúntame en qué carpeta guardo mis repos. Para clonar usa
    `vinilo-cli gitlab clonar grupo/proyecto <carpeta>`, solo los que yo te diga.
 7. Guarda en tu memoria: `vinilo-cli` imprime JSON y sirve para `gitlab estado`, `gitlab listar`,
