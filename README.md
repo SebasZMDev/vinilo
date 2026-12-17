@@ -23,6 +23,8 @@ Los clientes con interfaz suelen cobrar por repositorios privados o exigir una c
 
 **Límites a propósito:** no usa `--force`, `reset --hard` ni `clean`, y no descarta cambios tuyos.
 
+Para configurarlo en otra PC con Claude Code: `docs/prompt-claude-trabajo.md`.
+
 ## Cómo compilarlo y correrlo
 
 Necesitas Node, Rust y Git instalados.
