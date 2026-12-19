@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ResultadoFetch } from './api';
+	import { agrupar, borrarGrupo, cargarGrupos, crearGrupo, guardarGrupos, moverRepo, plegar, type Grupos } from './grupos';
 
 	interface Props {
 		repos: string[];
@@ -18,6 +19,30 @@
 	const nombre = (ruta: string) => ruta.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || ruta;
 	const clave = (ruta: string) => ruta.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 	const mismo = (a: string | null, b: string) => a !== null && clave(a) === clave(b);
+
+	let estado = $state(cargarGrupos());
+	let nuevo = $state('');
+	let arrastrado = $state<string | null>(null);
+	/** Grupo bajo el arrastre ('' = sin grupo). */
+	let sobre = $state<string | null>(null);
+	const secciones = $derived(agrupar(repos, estado));
+
+	function cambiar(e: Grupos) {
+		estado = e;
+		guardarGrupos(e);
+	}
+
+	function crear(e: SubmitEvent) {
+		e.preventDefault();
+		cambiar(crearGrupo(estado, nuevo));
+		nuevo = '';
+	}
+
+	function soltar(e: DragEvent, grupo: string | null) {
+		e.preventDefault();
+		if (arrastrado) cambiar(moverRepo(estado, arrastrado, grupo));
+		arrastrado = sobre = null;
+	}
 </script>
 
 <aside>
@@ -26,15 +51,52 @@
 	{#if repos.length === 0}
 		<p class="vacio">Aún no hay discos. Agrega una carpeta con repositorios.</p>
 	{:else}
+		<form onsubmit={crear}>
+			<input bind:value={nuevo} placeholder="Nuevo grupo…" aria-label="Nombre del nuevo grupo" />
+			<button disabled={nuevo.trim() === ''}>Crear</button>
+		</form>
+		{#each secciones as s (s.nombre ?? '')}
+		<section
+			class:sobre={sobre === (s.nombre ?? '')}
+			aria-label={s.nombre ?? 'Sin grupo'}
+			ondragover={(e) => {
+				e.preventDefault();
+				sobre = s.nombre ?? '';
+			}}
+			ondrop={(e) => soltar(e, s.nombre)}
+		>
+			{#if s.nombre !== null}
+				<header>
+					<button class="titulo" aria-expanded={!s.plegado} onclick={() => cambiar(plegar(estado, s.nombre!))}>
+						{s.plegado ? '▸' : '▾'} {s.nombre} <span class="cuenta">({s.repos.length})</span>
+					</button>
+					<button
+						class="quitar"
+						title="Borrar el grupo (los repos quedan sin grupo)"
+						aria-label="Borrar el grupo {s.nombre}"
+						onclick={() => cambiar(borrarGrupo(estado, s.nombre!))}>×</button
+					>
+				</header>
+			{:else if estado.grupos.length > 0}
+				<header><span class="titulo">Sin grupo</span></header>
+			{/if}
 		<ul>
-			{#each repos as ruta (ruta)}
+			{#each s.plegado ? [] : s.repos as ruta (ruta)}
 				{@const res = resultados[clave(ruta)]}
-				<li class:activo={mismo(activo, ruta)}>
+				<li
+					class:activo={mismo(activo, ruta)}
+					draggable="true"
+					ondragstart={(e) => {
+						arrastrado = ruta;
+						e.dataTransfer?.setData('text/plain', ruta);
+					}}
+					ondragend={() => (arrastrado = sobre = null)}
+				>
 					<button class="repo" onclick={() => elegir(ruta)} title={ruta}>
 						<span class="nombre">{nombre(ruta)}</span>
 						{#if res}
 							<span class="estado" class:ok={res.ok} class:mal={!res.ok}>
-								{res.ok ? '✓ al día' : '✗ falló'}
+								{res.ok ? '✓ descargado' : '✗ falló'}
 							</span>
 						{/if}
 					</button>
@@ -50,6 +112,8 @@
 				</li>
 			{/each}
 		</ul>
+		</section>
+		{/each}
 	{/if}
 
 	<div class="acciones">
@@ -152,6 +216,52 @@
 	}
 	.quitar:hover {
 		color: var(--burdeos);
+	}
+	form {
+		display: flex;
+		gap: 6px;
+	}
+	input {
+		flex: 1;
+		min-width: 0;
+		background: var(--funda);
+		color: var(--crema);
+		border: 1px solid var(--surco);
+		border-radius: 6px;
+		padding: 5px 8px;
+		font-size: 13px;
+	}
+	form button {
+		background: var(--funda);
+		color: var(--crema);
+		border: 1px solid var(--surco);
+		border-radius: 6px;
+		padding: 5px 8px;
+		font-size: 12px;
+		cursor: pointer;
+	}
+	section {
+		border: 1px dashed transparent;
+		border-radius: 3px;
+	}
+	section.sobre {
+		border-color: var(--cian);
+	}
+	header {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+	}
+	.titulo {
+		background: none;
+		border: 0;
+		padding: 4px 0;
+		color: var(--crema);
+		font-family: var(--fuente-titulo);
+		font-size: 16px;
+		text-align: left;
+		cursor: pointer;
+		overflow-wrap: anywhere;
 	}
 	.vacio {
 		margin: 0;

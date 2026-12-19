@@ -36,7 +36,7 @@ export function imagenDeAvatar(url: string, alListo: () => void): HTMLImageEleme
 	return null;
 }
 
-// Paleta ZM (theme.css). Un color por carril, cíclico.
+// Paleta ZM (theme.css). Color fijo por rama principal; si no hay, uno por carril, cíclico.
 // Solo colores de la paleta ZM (cian, latón, verde, burdeos, azul Blue Note, humo).
 const COLORES = ['#5ba3ae', '#b8924a', '#5e9c76', '#b5483f', '#1e5f9e', '#9aa0a6'];
 const LATON = '#b8924a';
@@ -48,7 +48,15 @@ const FUENTE_UI = 'Inter, system-ui, sans-serif';
 const FUENTE_MONO = '"IBM Plex Mono", "JetBrains Mono", Consolas, monospace';
 const FUENTE_TITULO = '"Cormorant Garamond", "Playfair Display", Georgia, serif';
 
-export const colorCarril = (c: number) => COLORES[c % COLORES.length];
+const COLOR_ROL: Record<string, string> = { main: '#b5483f', release: '#b8924a', develop: '#5e9c76', integration: '#5ba3ae' };
+/** Con ramas principales, las demás solo usan azul y gris. */
+const COLORES_RESTO = ['#1e5f9e', '#9aa0a6'];
+let roles: string[] = [];
+
+export const colorCarril = (c: number) => {
+	if (roles.length === 0) return COLORES[c % COLORES.length];
+	return c < roles.length ? COLOR_ROL[roles[c]] : COLORES_RESTO[(c - roles.length) % COLORES_RESTO.length];
+};
 
 /** Fecha relativa corta: "ahora", "5 min", "3 h", "2 d", "4 sem", "3 m", "2 a". */
 export function fechaRelativa(fechaSeg: number, ahoraMs = Date.now()): string {
@@ -150,6 +158,8 @@ export interface OpcionesDibujo {
 	alLlegarFoto?: () => void;
 	/** Pistas (ramas) a mostrar como etiquetas junto a su surco. */
 	pistas?: Pista[];
+	/** Rol de cada una de las primeras columnas. */
+	principales?: string[];
 	/** Nombre de la pista destino resaltada durante un arrastre (anillo latón). */
 	resaltada?: string;
 }
@@ -169,6 +179,7 @@ function recortar(ctx: CanvasRenderingContext2D, texto: string, max: number): st
 export function dibujar(ctx: CanvasRenderingContext2D, o: OpcionesDibujo): ZonaEtiqueta[] {
 	const zonas: ZonaEtiqueta[] = [];
 	const { surcos, filas, desde, hasta, scrollTop, ancho, alto, dpr } = o;
+	roles = o.principales ?? [];
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	ctx.clearRect(0, 0, ancho, alto);
 	ctx.fillStyle = CARBON;

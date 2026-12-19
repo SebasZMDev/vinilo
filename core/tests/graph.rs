@@ -1,5 +1,5 @@
-use vinilo_core::graph::{Conexion, disponer};
-use vinilo_core::repo::Surco;
+use vinilo_core::graph::{Conexion, disponer, disponer_con_principales, puntas_principales};
+use vinilo_core::repo::{Pista, Surco};
 
 fn s(id: &str, padres: &[&str]) -> Surco {
     Surco {
@@ -102,4 +102,73 @@ fn padre_fuera_de_tanda_mantiene_carril_vivo() {
     let f = disponer(&[s("m", &["a", "fuera"]), s("a", &["b"]), s("b", &[])]);
     assert_eq!(f[1].carriles_activos, vec![1]);
     assert_eq!(f[2].carriles_activos, vec![1]);
+}
+
+// --- Columnas fijas para las ramas principales ---
+
+fn carriles(f: &[vinilo_core::graph::Fila]) -> Vec<u16> {
+    f.iter().map(|x| x.carril).collect()
+}
+
+#[test]
+fn principal_va_primera_aunque_haya_algo_mas_nuevo() {
+    // "f" (rama de trabajo) es más nuevo que "m" (punta de main).
+    let l = [s("f", &["a"]), s("m", &["a"]), s("a", &[])];
+    let f = disponer_con_principales(&l, &[("main", "m")]).0;
+    assert_eq!(carriles(&f), vec![1, 0, 0]);
+    // La línea de "f" baja por su columna y converge recién en "a".
+    assert_eq!(f[0].conexiones, vec![c(1, 1, 2)]);
+    assert!(f[0].carriles_activos.is_empty());
+    assert_eq!(f[1].carriles_activos, vec![1]);
+}
+
+#[test]
+fn cada_principal_tiene_su_columna_en_orden() {
+    let l = [s("d", &["a"]), s("r", &["a"]), s("m", &["a"]), s("a", &[])];
+    let f = disponer_con_principales(&l, &[("main", "m"), ("release", "r"), ("develop", "d")]).0;
+    assert_eq!(carriles(&f), vec![2, 1, 0, 0]);
+}
+
+#[test]
+fn principal_conserva_su_columna_si_otra_rama_llego_antes_al_padre() {
+    let l = [s("f", &["a"]), s("m", &["b"]), s("b", &["a"]), s("a", &[])];
+    let f = disponer_con_principales(&l, &[("main", "m")]).0;
+    assert_eq!(carriles(&f), vec![1, 0, 0, 0]);
+    let l = [s("m", &["b"]), s("f", &["a"]), s("b", &["a"]), s("a", &[])];
+    let f = disponer_con_principales(&l, &[("main", "m")]).0;
+    assert_eq!(carriles(&f), vec![0, 1, 0, 0]);
+}
+
+#[test]
+fn principal_fuera_de_la_tanda_no_reserva_columna() {
+    let l = [s("b", &["a"]), s("a", &[])];
+    assert_eq!(disponer_con_principales(&l, &[("main", "no-esta")]), (disponer(&l), vec![]));
+}
+
+#[test]
+fn informa_que_rol_quedo_en_cada_columna() {
+    // develop apunta al mismo surco que main: no gasta columna propia.
+    let l = [s("i", &["a"]), s("a", &[])];
+    let (_, roles) = disponer_con_principales(&l, &[("main", "a"), ("develop", "a"), ("integration", "i")]);
+    assert_eq!(roles, vec!["main", "integration"]);
+}
+
+#[test]
+fn puntas_principales_ordena_main_release_develop() {
+    let p = |n: &str, punta: &str, remota: bool| Pista {
+        nombre: n.into(),
+        punta: punta.into(),
+        remota,
+        actual: false,
+    };
+    let l = [s("d2", &["d"]), s("d", &[]), s("r", &[]), s("m", &[]), s("x", &[])];
+    let pistas = [
+        p("feat/x", "x", false),
+        p("integration", "x", false),
+        p("develop", "d", false),
+        p("origin/develop", "d2", true), // más nueva que la local
+        p("release/1.2", "r", false),
+        p("master", "m", false),
+    ];
+    assert_eq!(puntas_principales(&pistas, &l), vec![("main", "m"), ("release", "r"), ("develop", "d2"), ("integration", "x")]);
 }

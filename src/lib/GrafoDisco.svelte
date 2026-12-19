@@ -24,12 +24,14 @@
 		perfiles?: Record<string, PerfilGitlab>;
 		/** Pistas a mostrar como etiquetas junto a su surco. */
 		pistas?: Pista[];
+		/** Rol de cada una de las primeras columnas. */
+		principales?: string[];
 		seleccionar: (id: string) => void;
 		pedirMas: () => void;
 		/** Se soltó la etiqueta `origen` sobre la etiqueta `destino`. */
 		soltarPista?: (origen: Pista, destino: Pista) => void;
 	}
-	let { surcos, filas, seleccionado, cargando = false, perfiles = {}, pistas = [], seleccionar, pedirMas, soltarPista }: Props = $props();
+	let { surcos, filas, seleccionado, cargando = false, perfiles = {}, pistas = [], principales = [], seleccionar, pedirMas, soltarPista }: Props = $props();
 
 	const UMBRAL_MAS = 30;
 
@@ -62,7 +64,7 @@
 		const ctx = canvas.getContext('2d');
 		if (!ctx) return;
 		const { desde, hasta } = filasVisibles(scrollTop, alto, ALTO_FILA, filas.length);
-		zonas = dibujar(ctx, { surcos, filas, desde, hasta, scrollTop, ancho, alto, dpr, seleccionado, perfiles, pistas, alLlegarFoto: programar, resaltada });
+		zonas = dibujar(ctx, { surcos, filas, desde, hasta, scrollTop, ancho, alto, dpr, seleccionado, perfiles, pistas, principales, alLlegarFoto: programar, resaltada });
 		revisarFinal();
 	}
 

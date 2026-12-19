@@ -9,7 +9,7 @@ use vinilo_core::detail::DetalleSurco;
 use vinilo_core::fetch::{ResultadoFetch, traer_lo_nuevo as fetch_repos};
 use vinilo_core::filter::Filtro;
 use vinilo_core::gitlab::{self, ProyectoRemoto};
-use vinilo_core::graph::{Fila, disponer};
+use vinilo_core::graph::{Fila, disponer_con_principales, puntas_principales};
 use vinilo_core::mesa::{self, CambioArchivo};
 use vinilo_core::pistas::{self, ResultadoMezcla};
 use vinilo_core::repo::{Disco, Pista, Surco, abrir};
@@ -26,6 +26,8 @@ pub struct Estado(pub Mutex<Option<PathBuf>>);
 pub struct RespuestaSurcos {
     pub surcos: Vec<Surco>,
     pub filas: Vec<Fila>,
+    /// Rol de la rama principal de cada una de las primeras columnas.
+    pub principales: Vec<&'static str>,
 }
 
 fn disco_abierto(estado: &Estado) -> Result<Disco, String> {
@@ -65,8 +67,9 @@ pub fn cargar_surcos_en(estado: &Estado, desde: usize, filtro: Filtro) -> Result
     let surcos = disco
         .surcos_filtrados(&filtro, 0, desde.saturating_add(TANDA))
         .map_err(|e| e.to_string())?;
-    let filas = disponer(&surcos);
-    Ok(RespuestaSurcos { surcos, filas })
+    let pistas = disco.pistas().map_err(|e| e.to_string())?;
+    let (filas, principales) = disponer_con_principales(&surcos, &puntas_principales(&pistas, &surcos));
+    Ok(RespuestaSurcos { surcos, filas, principales })
 }
 
 pub fn detalle_surco_en(estado: &Estado, id: &str) -> Result<DetalleSurco, String> {

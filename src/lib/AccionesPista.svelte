@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { palabraDeConfirmacion } from './ambientes';
+	import { destinosDeCambio } from './pistas';
 	import { borrarPista, cambiarPista, crearPista, iniciarMezcla, mensajeDeError, type Pista } from './api';
 
 	interface Props {
@@ -8,8 +10,10 @@
 		cambio: () => void | Promise<void>;
 		/** La mezcla quedó en curso: la página abre la mesa de conflictos. */
 		mezclaEnCurso: (pista: string) => void;
+		/** Mezclar en una rama protegida: la página abre la confirmación. */
+		pedirProtegida: (origen: string) => void;
 	}
-	let { pistas, deshabilitado = false, cambio, mezclaEnCurso }: Props = $props();
+	let { pistas, deshabilitado = false, cambio, mezclaEnCurso, pedirProtegida }: Props = $props();
 
 	type Accion = 'crear' | 'cambiar' | 'borrar' | 'mezclar';
 	const BOTONES: [Accion, string][] = [
@@ -106,8 +110,8 @@
 			{:else}
 				<select bind:value={elegida} onchange={() => (confirmando = false)}>
 					<option value="">Elige una pista…</option>
-					{#each otras as p (p.nombre)}
-						<option value={p.nombre}>{p.nombre}</option>
+					{#each abierta === 'cambiar' ? destinosDeCambio(pistas) : otras as p (p.nombre)}
+						<option value={p.nombre}>{p.nombre}{p.remota ? ' (del servidor)' : ''}</option>
 					{/each}
 				</select>
 				{#if abierta === 'cambiar'}
@@ -121,7 +125,12 @@
 					<button class="ir" disabled={ocupado} onclick={abierta === 'borrar' ? borrar : mezclar}>Sí</button>
 					<button disabled={ocupado} onclick={() => (confirmando = false)}>No</button>
 				{:else}
-					<button class="ir" disabled={elegida === ''} onclick={() => (confirmando = true)}>
+					<button class="ir" disabled={elegida === ''} onclick={() => {
+						if (abierta === 'mezclar' && actual && palabraDeConfirmacion({ nombre: actual, remota: false })) {
+							abierta = null;
+							pedirProtegida(elegida);
+						} else confirmando = true;
+					}}>
 						{abierta === 'borrar' ? 'Borrar…' : 'Mezclar…'}
 					</button>
 				{/if}

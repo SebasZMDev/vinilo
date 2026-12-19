@@ -85,8 +85,22 @@ pub fn crear_pista(ruta: &Path, nombre: &str, desde: Option<&str>, cambiar: bool
 /// Cambia a otra pista. Sin forzar: si hay cambios que lo impiden, falla con un mensaje claro.
 pub fn cambiar_pista(ruta: &Path, nombre: &str) -> Result<(), ViniloError> {
     validar_nombre(ruta, nombre)?;
-    exigir_existe(ruta, nombre)?;
-    let s = correr(ruta, &["switch", nombre])?;
+    // Una remota («origin/x») sin local: se crea «x» siguiéndola. Si «x» ya existe, se pasa a ella.
+    let remota = format!("refs/remotes/{nombre}");
+    let args: Vec<&str> = match nombre.split_once('/') {
+        Some((_, local)) if !existe(ruta, nombre)? && correr(ruta, &["rev-parse", "--verify", "--quiet", &remota])?.exito => {
+            if existe(ruta, local)? {
+                vec!["switch", local]
+            } else {
+                vec!["switch", "--track", nombre]
+            }
+        }
+        _ => {
+            exigir_existe(ruta, nombre)?;
+            vec!["switch", nombre]
+        }
+    };
+    let s = correr(ruta, &args)?;
     if s.exito {
         Ok(())
     } else if bloquea_cambios(&s.err) {
@@ -94,7 +108,7 @@ pub fn cambiar_pista(ruta: &Path, nombre: &str) -> Result<(), ViniloError> {
             "No puedo pasar a «{nombre}»: tienes cambios sin guardar que se perderían. Guárdalos (commit) o descártalos primero"
         )))
     } else {
-        git(ruta, &["switch", nombre]).map(|_| ())
+        git(ruta, &args).map(|_| ())
     }
 }
 

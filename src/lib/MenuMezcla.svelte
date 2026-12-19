@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { esperaDeMezcla, palabraDeConfirmacion } from './ambientes';
 	import type { ModoMezcla, Pista } from './api';
 
 	interface Props {
@@ -16,12 +17,14 @@
 	let caja: HTMLDivElement;
 
 	/** Segundos de espera antes de poder aceptar (seguridad contra clics sin querer). */
-	const ESPERA_SEGUNDOS = 3;
-	let restante = $state(ESPERA_SEGUNDOS);
+	let restante = $state(untrack(() => esperaDeMezcla(destino)));
 	const esperando = $derived(restante > 0);
+	const palabra = $derived(palabraDeConfirmacion(destino));
+	let escrito = $state('');
+	const bloqueado = $derived(esperando || (palabra !== null && escrito.trim() !== palabra));
 
-	function botones(): HTMLButtonElement[] {
-		return caja ? [...caja.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')] : [];
+	function botones(): HTMLElement[] {
+		return caja ? [...caja.querySelectorAll<HTMLElement>('input, button:not(:disabled)')] : [];
 	}
 
 	function alTecla(e: KeyboardEvent) {
@@ -77,16 +80,22 @@
 		{:else}
 			<p>Vinilo traerá lo de «{origen.nombre}» a la pista donde estás.</p>
 		{/if}
+		{#if palabra}
+			<label>
+				Es una rama protegida. Escribe «{palabra}» para continuar:
+				<input bind:value={escrito} disabled={ocupado} autocomplete="off" spellcheck="false" />
+			</label>
+		{/if}
 		{#if ocupado}
 			<p class="ocupado" role="status">Mezclando…</p>
 		{:else if esperando}
 			<p class="ocupado" role="status">Revisa bien: podrás aceptar en {restante} s…</p>
 		{/if}
 		<div class="botones">
-			<button class="principal" disabled={ocupado || esperando} onclick={() => elegir('vista')}>
+			<button class="principal" disabled={ocupado || bloqueado} onclick={() => elegir('vista')}>
 				Ver los cambios primero{esperando ? ` (${restante})` : ''}
 			</button>
-			<button disabled={ocupado || esperando} onclick={() => elegir('resolver')}>
+			<button disabled={ocupado || bloqueado} onclick={() => elegir('resolver')}>
 				Mezclar directo{esperando ? ` (${restante})` : ''}
 			</button>
 			<button disabled={ocupado} onclick={cancelar}>Cancelar</button>
@@ -129,6 +138,23 @@
 	.ocupado {
 		font-family: var(--fuente-mono);
 		color: var(--cian);
+	}
+	label {
+		display: block;
+		margin-top: 10px;
+		font-size: 13px;
+	}
+	input {
+		display: block;
+		width: 100%;
+		box-sizing: border-box;
+		margin-top: 4px;
+		padding: 6px 8px;
+		background: var(--vinilo);
+		color: var(--crema);
+		border: 1px solid var(--surco);
+		border-radius: 6px;
+		font-family: var(--fuente-mono);
 	}
 	.botones {
 		display: flex;

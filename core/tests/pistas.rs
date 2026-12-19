@@ -145,3 +145,16 @@ fn pista_inexistente() {
     assert!(cambiar_pista(d.path(), "nada").is_err());
     assert!(borrar_pista(d.path(), "nada").is_err());
 }
+
+#[test]
+fn cambiar_a_una_remota_crea_la_local_que_la_sigue() {
+    let origen = repo_temporal();
+    commit(origen.path(), "uno");
+    git(origen.path(), &["branch", "develop"]);
+    let d = repo_temporal();
+    git(d.path(), &["remote", "add", "origin", origen.path().to_str().unwrap()]);
+    git(d.path(), &["fetch", "origin"]);
+    cambiar_pista(d.path(), "origin/develop").unwrap();
+    assert_eq!(actual(d.path()), "develop");
+    assert_eq!(salida(d.path(), &["rev-parse", "--abbrev-ref", "develop@{upstream}"]), "origin/develop");
+}

@@ -135,7 +135,7 @@ export async function simular(cmd: string, args: Record<string, unknown> = {}): 
 			let todos = REPOS[actual].surcos;
 			if (f.autor) todos = todos.filter((s) => nombreVisible(s.autor) === f.autor);
 			const surcos = todos.slice(0, desde + TANDA);
-			return { surcos, filas: disponer(surcos) } satisfies RespuestaSurcos;
+			return { surcos, filas: disponer(surcos), principales: [] } satisfies RespuestaSurcos;
 		}
 		case 'detalle_surco': {
 			const id = args.id as string;

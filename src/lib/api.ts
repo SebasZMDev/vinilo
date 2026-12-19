@@ -59,6 +59,8 @@ export interface ResultadoFetch {
 }
 
 export interface RespuestaSurcos {
+	/** Rol de la rama principal de cada una de las primeras columnas. */
+	principales: string[];
 	surcos: Surco[];
 	filas: Fila[];
 }

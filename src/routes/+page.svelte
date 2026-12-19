@@ -9,6 +9,7 @@
 	import MesaTrabajo from '$lib/MesaTrabajo.svelte';
 	import AccionesPista from '$lib/AccionesPista.svelte';
 	import DesdeGitlab from '$lib/DesdeGitlab.svelte';
+	import Ayuda from '$lib/Ayuda.svelte';
 	import {
 		abrirRepo,
 		buscarRepos,
@@ -44,6 +45,7 @@
 
 	let surcos = $state<Surco[]>([]);
 	let filas = $state<Fila[]>([]);
+	let principales = $state<string[]>([]);
 	let cargando = $state(false);
 	let cargado = $state(false); // ya llegó la primera tanda del repo/filtro actual
 	/** Cambia en cada reinicio de lista: reinicia el scroll del grafo. */
@@ -143,6 +145,7 @@
 			if (mia !== epoca) return;
 			surcos = r.surcos;
 			filas = r.filas;
+			principales = r.principales;
 			cargado = true;
 		} catch (e) {
 			if (mia === epoca) {
@@ -167,6 +170,7 @@
 			if (mia !== epoca) return;
 			surcos = r.surcos;
 			filas = r.filas;
+			principales = r.principales;
 		} catch (e) {
 			if (mia === epoca) {
 				if (intento === 0 || intento >= ESPERAS_REINTENTO.length) fallo('No pude traer más surcos', e);
@@ -263,6 +267,7 @@
 	}
 
 	let verGitlab = $state(false);
+	let verAyuda = $state(false);
 
 	/** Suma a la lista los repos recién clonados desde GitLab. */
 	function sumarClonados(rutas: string[]) {
@@ -392,11 +397,17 @@
 			cambiarAutor={(a) => cambiarFiltro(a, pista)}
 			cambiarPista={(p) => cambiarFiltro(autor, p)}
 		/>
+		<button class="mesa" onclick={() => (verAyuda = true)}>Cómo funciona</button>
 		<button class="mesa" disabled={activo === null} onclick={() => (verMesa = !verMesa)}>
 			{verMesa ? 'Ver detalle' : 'Mesa de trabajo'}
 		</button>
 		<AccionesPista {pistas} deshabilitado={activo === null} cambio={refrescarTrasPista}
 			mezclaEnCurso={(p) => (mezcla = { pista: p })}
+			pedirProtegida={(nombre) => {
+				const origen = pistas.find((p) => !p.remota && p.nombre === nombre);
+				const actual = pistas.find((p) => !p.remota && p.actual);
+				if (origen && actual) propuesta = { origen, destino: actual };
+			}}
 		/>
 	</header>
 
@@ -417,6 +428,10 @@
 
 	{#if verGitlab}
 		<DesdeGitlab clonados={sumarClonados} cerrar={() => (verGitlab = false)} />
+	{/if}
+
+	{#if verAyuda}
+		<Ayuda cerrar={() => (verAyuda = false)} />
 	{/if}
 
 	{#if avisos.length > 0}
@@ -449,6 +464,7 @@
 					<div class="centro">
 						<p class="titulo">Ningún disco en el plato</p>
 						<p>Agrega una carpeta con repositorios y elige uno de la lista.</p>
+						<button class="mesa" onclick={() => (verAyuda = true)}>¿Primera vez? Mira cómo funciona</button>
 					</div>
 				{:else if cargado && surcos.length === 0}
 					<div class="centro">
@@ -461,7 +477,7 @@
 					</div>
 				{:else}
 					{#key claveGrafo}
-						<GrafoDisco {surcos} {filas} {seleccionado} {cargando} {perfiles} {pistas} {seleccionar} {soltarPista} pedirMas={() => pedirMas()} />
+						<GrafoDisco {surcos} {filas} {seleccionado} {cargando} {perfiles} {pistas} {principales} {seleccionar} {soltarPista} pedirMas={() => pedirMas()} />
 					{/key}
 					{#if !cargado}
 						<div class="cargando">Poniendo la aguja…</div>

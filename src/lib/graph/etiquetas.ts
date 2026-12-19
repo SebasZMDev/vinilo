@@ -1,3 +1,4 @@
+import { textoEtiqueta } from '../ambientes';
 import type { Pista } from '../api';
 
 /** Agrupa pistas por surco (`punta`). Orden estable: actual, locales por nombre, remotas por nombre. */
@@ -67,18 +68,18 @@ export function disponerEtiquetas(
 		const restantes = pistas.length - i;
 		const pideMas = restantes > 1 ? chipMas(restantes - 1) : null;
 		const reservaMas = pideMas ? pideMas.ancho + SEPARACION_CHIP : 0;
-		const completo = anchoTexto(p.nombre) + extra;
+		const completo = anchoTexto(textoEtiqueta(p)) + extra;
 
 		// Cabe entero (y, si hay más, queda sitio para el +N).
 		if (x + completo + reservaMas <= limite || (restantes === 1 && x + completo <= limite)) {
-			res.push({ pista: p, x, ancho: completo, texto: p.nombre });
+			res.push({ pista: p, x, ancho: completo, texto: textoEtiqueta(p) });
 			x += completo + SEPARACION_CHIP;
 			continue;
 		}
 		// Intenta recortarlo en el espacio que queda (reservando el +N).
 		const disponible = limite - x - reservaMas - extra;
 		if (res.length === 0 && disponible >= ANCHO_MIN_TEXTO) {
-			const t = recortar(p.nombre, disponible);
+			const t = recortar(textoEtiqueta(p), disponible);
 			if (t) {
 				const ancho = anchoTexto(t) + extra;
 				res.push({ pista: p, x, ancho, texto: t });
