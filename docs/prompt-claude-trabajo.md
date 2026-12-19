@@ -4,7 +4,7 @@ Copia todo el bloque y pégaselo a Claude Code en la laptop.
 
 ```text
 Quiero dejar Vinilo (cliente Git local) configurado en esta laptop Windows.
-Repo: https://github.com/SebasZMDev/vinilo (release v0.1.0).
+Repo: https://github.com/SebasZMDev/vinilo (release v0.2.0).
 
 Reglas:
 - Enséñame el plan antes de instalar y espera mi OK.
@@ -18,7 +18,7 @@ Pasos:
    instalarlo con winget (Git.Git, GLab.GLab).
 2. Revisa `glab auth status`. Si no hay sesión en el GitLab del trabajo, pídeme el host y que yo
    ejecute: `glab auth login --hostname <host>` (protocolo HTTPS).
-3. Descarga del release v0.1.0 `vinilo_0.1.0_x64-setup.exe` y `vinilo-cli.exe` a una carpeta nueva.
+3. Descarga del release v0.2.0 `vinilo_0.2.0_x64-setup.exe` y `vinilo-cli.exe` a una carpeta nueva.
    El instalador no está firmado; ejecútalo solo con mi OK.
 4. Copia `vinilo-cli.exe` a `%LOCALAPPDATA%\Programs\vinilo-cli\` y agrega esa carpeta al PATH
    de mi usuario (sin tocar el PATH del sistema ni recortar lo que ya tiene).
