@@ -38,7 +38,7 @@ npm run tauri build    # ejecutable e instaladores
 Después de `tauri build` quedan:
 
 - `target\release\vinilo.exe`: se abre directo, sin instalar.
-- `target\release\bundle\nsis\vinilo_0.2.0_x64-setup.exe` y `bundle\msi\`: instaladores.
+- `target\release\bundle\nsis\vinilo_0.2.1_x64-setup.exe` y `bundle\msi\`: instaladores.
 
 No abras el `.exe` mientras `tauri build` empaqueta: falla con «archivo en uso» (error 32).
 

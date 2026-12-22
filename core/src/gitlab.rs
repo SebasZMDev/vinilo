@@ -29,16 +29,23 @@ struct ProyectoCrudo {
     archived: Option<bool>,
 }
 
-fn glab(args: &[&str], dir: Option<&Path>) -> Result<(bool, String, String), ViniloError> {
+/// `glab` sin preguntas interactivas y sin ventana.
+fn comando_glab(args: &[&str]) -> Command {
     let mut c = Command::new("glab");
     crate::git_cmd::sin_ventana(&mut c)
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("NO_PROMPT", "true")
+        .env("GLAB_NO_PROMPT", "true")
+        .env_remove("NO_PROMPT")
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    c
+}
+
+fn glab(args: &[&str], dir: Option<&Path>) -> Result<(bool, String, String), ViniloError> {
+    let mut c = comando_glab(args);
     if let Some(d) = dir {
         c.current_dir(d);
     }
@@ -56,7 +63,7 @@ fn primera_linea(texto: &str) -> String {
     texto
         .lines()
         .map(str::trim)
-        .find(|l| !l.is_empty())
+        .find(|l| !l.is_empty() && *l != "ERROR" && !l.starts_with("DEPRECATION WARNING"))
         .unwrap_or("glab falló")
         .chars()
         .take(200)
@@ -337,6 +344,27 @@ pub fn perfiles_de_autores(carpeta: &Path, autores: &[(String, String)]) -> Vec<
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_aviso_de_glab_no_tapa_el_error_real() {
+        let err = "DEPRECATION WARNING: The environment variable X has been deprecated.\n\nglab: HTTP 503\n";
+        assert_eq!(primera_linea(err), "glab: HTTP 503");
+    }
+
+    #[test]
+    fn el_encabezado_de_error_de_glab_se_salta() {
+        let err = "          \n   ERROR  \n          \n  GET https://gitlab.example.com/api/v4/projects: 503.\n";
+        assert_eq!(primera_linea(err), "GET https://gitlab.example.com/api/v4/projects: 503.");
+    }
+
+    #[test]
+    fn glab_se_lanza_con_la_variable_vigente() {
+        let c = comando_glab(&["auth", "status"]);
+        let envs: Vec<_> = c.get_envs().collect();
+        assert!(envs.contains(&("GLAB_NO_PROMPT".as_ref(), Some("true".as_ref()))));
+        // La antigua se quita aunque venga heredada del sistema.
+        assert!(envs.contains(&("NO_PROMPT".as_ref(), None)));
+    }
 
     #[test]
     fn usuario_dentro_del_email_privado() {
